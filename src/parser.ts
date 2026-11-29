@@ -38,9 +38,12 @@ interface Mesaj {
   text: string;
   /** Data trimiterii (ISO), din prefixul WhatsApp. */
   trimis?: string;
+  expeditor?: string;
+  /** Minutul zilei la care a fost trimis. */
+  minut?: number;
 }
 
-const SENDER = String.raw`\s*[^:\t]*:\s*`;
+const SENDER = String.raw`\s*([^:\t]*):\s*`;
 const TELEFON_LA_INCEPUT = /^(?:\+\s*|00)?\(?\d[\d\s().-]*\d/;
 const BANI = new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(?:de\\s+)?(${CUVINTE_MONEDA})`, 'gi');
 const CUVINTE_PLATA = /achit|cash|plat[aă]\s+la|la\s+[sș]ofer|\bop\b|ordin\s+de\s+plat|fact\./i;
@@ -234,7 +237,7 @@ function esteRandComplet(linie: string): boolean {
  * (lună/zi/an), telefon `[15/11, 12:01] nume:` (zi/lună, fără an), iOS `[15.11.2026, 12:01:33] nume:`
  * și export Android `15/11/2026, 12:01 - nume:` (zi/lună/an).
  */
-function scoatePrefix(l: string, astazi: string): { text: string; trimis: string } | undefined {
+function scoatePrefix(l: string, astazi: string): Mesaj | undefined {
   const an = Number(astazi.slice(0, 4));
   const fara = (zi: string, luna: string) => {
     let candidat = `${an}-${pad(luna)}-${pad(zi)}`;
@@ -242,18 +245,21 @@ function scoatePrefix(l: string, astazi: string): { text: string; trimis: string
     return candidat;
   };
   const an4 = (a: string) => (a.length === 2 ? '20' + a : a);
+  const mesaj = (m: RegExpMatchArray, trimis: string): Mesaj => {
+    const ora = m[0].match(/(\d{1,2}):(\d{2})/)!;
+    return { text: l.slice(m[0].length), trimis, expeditor: m[m.length - 1].trim(), minut: Number(ora[1]) * 60 + Number(ora[2]) };
+  };
 
   let m = l.match(new RegExp(String.raw`^\[(\d{1,2}):(\d{2})(?::\d{2})?,\s*(\d{1,2})/(\d{1,2})/(\d{4})\]` + SENDER));
-  if (m) return { text: l.slice(m[0].length), trimis: `${m[5]}-${pad(m[3])}-${pad(m[4])}` };
+  if (m) return mesaj(m, `${m[5]}-${pad(m[3])}-${pad(m[4])}`);
 
   m = l.match(new RegExp(String.raw`^\[(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?,\s*\d{1,2}:\d{2}(?::\d{2})?\]` + SENDER));
   if (m) {
-    const trimis = m[3] ? `${an4(m[3])}-${pad(m[2])}-${pad(m[1])}` : fara(m[1], m[2]);
-    return { text: l.slice(m[0].length), trimis };
+    return mesaj(m, m[3] ? `${an4(m[3])}-${pad(m[2])}-${pad(m[1])}` : fara(m[1], m[2]));
   }
 
   m = l.match(new RegExp(String.raw`^(\d{1,2})[/.](\d{1,2})[/.](\d{2,4}),\s*\d{1,2}:\d{2}(?::\d{2})?\s*-` + SENDER));
-  if (m) return { text: l.slice(m[0].length), trimis: `${an4(m[3])}-${pad(m[2])}-${pad(m[1])}` };
+  if (m) return mesaj(m, `${an4(m[3])}-${pad(m[2])}-${pad(m[1])}`);
 
   return undefined;
 }
@@ -288,6 +294,86 @@ function imparteMesaje(text: string, astazi: string): Mesaj[] {
     }
   }
   return mesaje;
+}
+
+type Fragment = 'telefon' | 'plata' | 'ruta' | 'adresa';
+const MINUTE_LIPIRE = 10;
+
+const faraEtichetaTelefon = (t: string) => t.replace(/^(?:tlf|telefon|tel)\b[\s.:]*/i, '');
+
+/** Ce bucată de rezervare e un mesaj scurt, fără coloane („Achită 40€", „Budapesta -Arad", o stradă, un telefon). */
+function felFragment(t: string): Fragment | undefined {
+  if (t.includes('\t') || t.length > 80 || /plec/i.test(t)) return undefined;
+  if (esteTelefonSingur(faraEtichetaTelefon(t))) return 'telefon';
+  if (parseRuta(t)) return 'ruta';
+  if (/^(?:achit|cash|plat|de\s+[iî]ncasat|op\b|\d+(?:[.,]\d+)?\s*(?:de\s+)?(?:€|eur|lei|ron|£|chf))/i.test(t) && esteCelulaPlata(t)) return 'plata';
+  if (STRADA.test(t) && telefoaneDinText(t).length === 0) return 'adresa';
+  return undefined;
+}
+
+/** Mesaj fără coloane care descrie o rezervare: are telefon sau începe ca una („1 ate 18:00 …"). */
+function esteAncora(t: string): boolean {
+  const celule = t.split('\t');
+  if ((celule.length >= 3 && celule.some((c) => esteCelulaTelefon(c.trim()))) || /plec/i.test(t)) return false;
+  return telefoaneDinText(t).length > 0 || /^(?:(?:tur|dus|retur)\s+|\d{1,2}\s*(?:(?:pax|pers\.?|per)\s+)?)(?:ate|at|aterizare|dec|decolare)\b/i.test(t);
+}
+
+function bucatiDin(t: string): Set<Fragment> {
+  const are = new Set<Fragment>();
+  if (telefoaneDinText(t).length) are.add('telefon');
+  if (esteCelulaPlata(t)) are.add('plata');
+  if (STRADA.test(t)) are.add('adresa');
+  if (t.split(/[\t\n]/).some((x) => parseRuta(x.trim()))) are.add('ruta');
+  return are;
+}
+
+/**
+ * Dispecerul trimite uneori o rezervare în mai multe mesaje la rând: datele și telefonul, apoi „Achită 40€",
+ * apoi ruta. Bucățile se lipesc de rezervarea de lângă ele (același expeditor, la cel mult 10 minute).
+ * Rezervarea ajunge prima în textul rezultat.
+ */
+function lipesteFragmente(mesaje: Mesaj[]): Mesaj[] {
+  const rezultat: Mesaj[] = [];
+  let asteptare: { mesaj: Mesaj; fel: Fragment }[] = [];
+  let curenta: { mesaj: Mesaj; are: Set<Fragment>; ultimul: Mesaj } | undefined;
+  const laRand = (a: Mesaj, b: Mesaj) =>
+    a.expeditor === b.expeditor && a.trimis === b.trimis && Math.abs((a.minut ?? 0) - (b.minut ?? 0)) <= MINUTE_LIPIRE;
+  const goleste = () => {
+    rezultat.push(...asteptare.map((x) => x.mesaj));
+    asteptare = [];
+  };
+
+  for (const m of mesaje) {
+    const t = m.text.trim();
+    const fel = felFragment(t);
+    if (fel) {
+      // Telefoane pot veni mai multe; celelalte bucăți, câte una.
+      if (curenta && (fel === 'telefon' || !curenta.are.has(fel)) && laRand(curenta.ultimul, m)) {
+        curenta.mesaj.text += `\n${t}`;
+        curenta.are.add(fel);
+        curenta.ultimul = m;
+      } else asteptare.push({ mesaj: m, fel });
+    } else if (esteAncora(t)) {
+      const mesaj = { ...m, text: t };
+      const are = bucatiDin(t);
+      // Bucăți venite înainte (ex. ruta ca antet). Un telefon singur ține mereu de rezervarea de dinainte.
+      asteptare = asteptare.filter((x) => {
+        if (x.fel === 'telefon' || are.has(x.fel) || !laRand(x.mesaj, m)) return true;
+        mesaj.text += `\n${x.mesaj.text.trim()}`;
+        are.add(x.fel);
+        return false;
+      });
+      goleste();
+      rezultat.push(mesaj);
+      curenta = { mesaj, are, ultimul: m };
+    } else {
+      goleste();
+      rezultat.push(m);
+      curenta = undefined;
+    }
+  }
+  goleste();
+  return rezultat;
 }
 
 function parsePlecare(text: string, baza: string) {
@@ -603,13 +689,16 @@ function esteMetadata(c: string): boolean {
 const LOCALITATI_DIN_JUR =
   /\b(timi[sș]oara|ghiroda|giroc|chi[sș]oda|dumbr[aă]vi[tț]a|mo[sș]ni[tț]a|s[aă]c[aă]laz|[sș]ag|s[aâ]nandrei|s[aâ]nmihaiu|remetea|utvin|buzia[sș]|lugoj|jimbolia|arad|pecica|re[sș]i[tț]a)\b/i;
 
+/** „dec 10 20", „ate 18:00": ora de decolare sau aterizare dintr-un text liber. */
+const ORA_ZBOR = /(?<!\p{L})(ate|at|aterizare|dec|decolare|ora)(?!\p{L})\.?\s*(\d{1,2})[\s:;.,](\d{2})(?!\d)/iu;
+
 /** „Tur dec 10 20 1 per Nume Prenume Localitate str … ac 40 eu. 07…": totul pe un rând, fără coloane. */
 function parseCompact(text: string): Partial<RezervareExtrasa> | undefined {
   const cap = text.match(/^(tur|dus|retur)\b/i);
   const pax = text.match(/\b(\d+)\s*(?:pax|pers(?:oane|oana|\.)?|per)(?![a-zăâîșț])\.?/i);
   if (!cap || !pax) return undefined;
   const directie: Directie = cap[1].toLowerCase() === 'retur' ? 'retur' : 'dus';
-  const ora = text.match(/\b(?:dec(?:olare)?|at(?:erizare)?|ora)\b\.?\s*(\d{1,2})[\s:;.,](\d{2})\b/i);
+  const ora = text.match(ORA_ZBOR);
 
   // După „N per": nume, localitate, adresă, apoi prețul sau telefonul.
   const rest = text
@@ -633,29 +722,126 @@ function parseCompact(text: string): Partial<RezervareExtrasa> | undefined {
     plata: { ...plata, notaPret: nota?.[0] ?? plata.notaPret, extra: extra.length ? extra : undefined },
     nume: titluDacaMajuscule(nume),
     pasageri: Number(pax[1]),
-    ora: ora ? normOra(ora[1], ora[2]) : undefined,
+    ora: ora ? normOra(ora[2], ora[3]) : undefined,
     directie,
     preluare: directie === 'dus' ? adresa || undefined : undefined,
     lasare: directie === 'retur' ? adresa || undefined : undefined,
   };
 }
 
-/** Rezervare dintr-un rând fără coloane (text liber) care conține un telefon. */
-function parseLiber(text: string): RezervareExtrasa | undefined {
-  const tel = telefoaneDinText(text);
-  if (tel.length === 0) return undefined;
-  const inainte = text.slice(0, text.search(/(?:\+|00)?\d[\d\s]{8,}/)).replace(/[\s,:;-]+$/, '').trim();
-  const ora = text.match(/\b(\d{1,2})[:;](\d{2})\b/);
-  const pax = text.match(/(\d+)\s*pax/i);
+/** „29.11", „29.11.2026", „azi", „mâine" dintr-un text liber; anul lipsă se ia după ziua trimiterii. */
+function dataDinText(text: string, trimis: string): string | undefined {
+  const an = Number(trimis.slice(0, 4));
+  // Cu „/" doar dacă are și anul: „nr. 12/3" e număr de stradă.
+  for (const m of text.matchAll(/(?<![\d.:/])(\d{1,2})(\.|\/(?=\d{1,2}\/\d))(\d{1,2})(?:\2(\d{4}|\d{2}))?(?![\d:/]|\.\d)/g)) {
+    const [zi, luna] = [Number(m[1]), Number(m[3])];
+    if (zi < 1 || zi > 31 || luna < 1 || luna > 12) continue;
+    if (m[4]) return parseData(`${m[1]}.${m[3]}.${m[4]}`);
+    const inAn = (a: number) => `${a}-${pad(luna)}-${pad(zi)}`;
+    return inAn(an) < adaugaZile(trimis, -180) ? inAn(an + 1) : inAn(an);
+  }
+  const t = norm(text);
+  if (/\bpoimaine\b/.test(t)) return adaugaZile(trimis, 2);
+  if (/\bmaine\b/.test(t)) return adaugaZile(trimis, 1);
+  if (/\b(azi|astazi)\b/.test(t)) return trimis;
+  return undefined;
+}
+
+/** Numele din ce e scris înaintea telefonului: după dată/oră („… 29.11 Azi Ana Pop tlf") sau înaintea lor. */
+function numeLiber(inainte: string): string {
+  const curat = (x: string) =>
+    x
+      .replace(/(?<!\p{L})(?:tlf|telefon|tel|nr)(?!\p{L})[\s.:]*$/iu, '')
+      .replace(/^\s*\d{1,2}\s*(?:(?:pax|persoane|pers\.?|per)(?!\p{L}))?\s*/iu, '')
+      .replace(/^[\s,.:;+-]+|[\s,.:;+-]+$/g, '');
+  const semne = [
+    ...inainte.matchAll(new RegExp(ORA_ZBOR.source, 'giu')),
+    ...inainte.matchAll(/(?<![\d.])\d{1,2}[./:]\d{1,2}(?:[./]\d{2,4})?|(?<!\p{L})(?:azi|ast[aă]zi|m[aâ]ine|poim[aâ]ine)(?!\p{L})/giu),
+  ];
+  if (!semne.length) return titluDacaMajuscule(curat(inainte));
+  const sfarsit = Math.max(...semne.map((m) => m.index! + m[0].length));
+  const inceput = Math.min(...semne.map((m) => m.index!));
+  return titluDacaMajuscule(curat(inainte.slice(sfarsit)) || curat(inainte.slice(0, inceput)));
+}
+
+/**
+ * Rezervare din text liber (fără coloane), eventual lipită din mai multe mesaje: primul rând descrie
+ * rezervarea, următoarele pot fi plata, ruta, adresa sau telefonul.
+ */
+function parseLiber(text: string, trimis: string): RezervareExtrasa | undefined {
+  const parti = text.split(/[\t\n]/).map((x) => x.trim()).filter(Boolean);
+  const principal = parti[0] ?? '';
+  const rest = parti.slice(1);
+  const ruta = parti.map(parseRuta).find(Boolean);
+  const oraZbor = principal.match(ORA_ZBOR);
+  // Un rând doar cu telefon poate avea orice format; în rest, numerele se caută în text.
+  const randTelefon = (x: string) => esteTelefonSingur(faraEtichetaTelefon(x));
+  const tel = telefoaneDinText(parti.filter((x) => !randTelefon(x)).join('\n'));
+  for (const x of parti.filter(randTelefon)) for (const t of extrageTelefoane(faraEtichetaTelefon(x))) adaugaTelefon(tel, t);
+  if (tel.length === 0 && !(ruta && oraZbor)) return undefined;
+
+  const idxTel = principal.search(/(?:\+|00)?\d[\d\s]{8,}/);
+  const oraSimpla = text.match(/\b(\d{1,2})[:;](\d{2})\b/);
+  const ora = oraZbor ? normOra(oraZbor[2], oraZbor[3]) : oraSimpla ? normOra(oraSimpla[1], oraSimpla[2]) : undefined;
+  const pax =
+    text.match(/(\d+)\s*(?:pax|persoane|pers|per)(?![a-zăâîșț])/i) ??
+    principal.match(/^(\d{1,2})\s+(?=(?:ate|at|aterizare|dec|decolare)\b)/i);
+  // Orașul zborului: cuvântul scris cu majusculă între oră și dată („ate 18:00 Stockholm 29.11").
+  const orasZbor = oraZbor
+    ? principal
+        .slice(oraZbor.index! + oraZbor[0].length)
+        .match(/^[\s,;-]*(\p{Lu}[\p{L}-]+(?:\s+\p{Lu}[\p{L}-]+)?)[\s,]+(?=\d{1,2}[./]\d{1,2}|[Aa]zi\b|[Mm][aâ]ine\b)/u)?.[1]
+    : undefined;
+  const cuvant = oraZbor?.[1].toLowerCase() ?? '';
+  const directie: Directie | undefined =
+    ruta?.directie ??
+    (/^retur\b/i.test(principal) || cuvant.startsWith('at') ? 'retur' : /^(tur|dus)\b/i.test(principal) || cuvant.startsWith('dec') ? 'dus' : undefined);
+
+  let adresa = rest.find((x) => felFragment(x) === 'adresa');
+  adresa &&= curataAdresa(adresa);
+  let preluare: string | undefined;
+  let lasare: string | undefined;
+  if (ruta) {
+    const capat = directie === 'retur' ? ruta.lasare : ruta.origine;
+    const localitate = capat && titluDacaMajuscule(capat);
+    if (adresa && localitate && !norm(adresa).includes(norm(localitate))) adresa = `${localitate}, ${adresa}`;
+    const aeroport = `Aeroport ${titluDacaMajuscule(ruta.destinatie)}`;
+    const acasa = adresa ?? localitate ?? 'Timisoara';
+    [preluare, lasare] = directie === 'retur' ? [aeroport, acasa] : [acasa, aeroport];
+  } else if (adresa) {
+    if (directie === 'retur') lasare = adresa;
+    else preluare = adresa;
+  }
+
+  const partePlata = rest.find((x) => felFragment(x) === 'plata');
+  let plata: Plata = { stare: 'de_incasat', moneda: 'EUR' };
+  if (partePlata) plata = parsePlata(partePlata);
+  else if (esteCelulaPlata(text)) {
+    const nota = text.match(/(?:(?:ac|achit[aă]?|achitat|cash)\s+)?\d+(?:[.,]\d+)?\s*(?:de\s+)?(?:euro|eur|eu(?![a-z])|€|lei|ron)/i);
+    plata = parsePlata(text);
+    if (nota) plata.notaPret = nota[0];
+  }
+
+  const compact = parseCompact(principal);
+  if (compact && partePlata) delete compact.plata;
+
   return {
-    nume: inainte ? titluDacaMajuscule(inainte) : '',
+    nume: numeLiber(idxTel >= 0 ? principal.slice(0, idxTel) : principal),
     telefoane: tel,
     pasageri: pax ? Number(pax[1]) : 1,
-    ora: ora ? normOra(ora[1], ora[2]) : undefined,
-    observatii: text,
-    plata: esteCelulaPlata(text) ? parsePlata(text) : { stare: 'de_incasat', moneda: 'EUR' },
+    ora,
+    zbor: cautaCodZbor(text),
+    orasZbor,
+    preluare,
+    lasare,
+    // Când rezervarea e înțeleasă, textul rămâne doar la „mesajul original".
+    observatii: ruta || oraZbor ? undefined : text,
     textOriginal: text,
-    ...parseCompact(text),
+    data: dataDinText(oraZbor ? principal.replace(oraZbor[0], ' ') : principal, trimis),
+    directie,
+    destinatie: ruta && titluDacaMajuscule(ruta.destinatie),
+    ...compact,
+    plata: cuExtra(compact?.plata ?? plata, text),
   };
 }
 
@@ -665,7 +851,7 @@ export function parseMesaje(text: string, astazi: string = azi()): Rezultat {
   // Tabelele pun uneori un apostrof în fața telefonului („'0700 …"), ca să rămână text.
   const faraApostrof = text.replace(/(^|[\t\n;])([ ]*)['’‘`]+(?=[ ]*(?:\+|0))/g, '$1$2');
 
-  for (const mesaj of imparteMesaje(faraApostrof, astazi)) {
+  for (const mesaj of lipesteFragmente(imparteMesaje(faraApostrof, astazi))) {
     const t = mesaj.text.trim();
     const celule = mesaj.text.split('\t').map((c) => {
       const x = c.trim();
@@ -694,7 +880,7 @@ export function parseMesaje(text: string, astazi: string = azi()): Rezultat {
       }
     }
 
-    const liber = parseLiber(t);
+    const liber = parseLiber(t, mesaj.trimis ?? astazi);
     if (liber) rezultat.rezervari.push(liber);
     else rezultat.note.push(t);
   }

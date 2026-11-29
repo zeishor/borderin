@@ -485,3 +485,102 @@ describe('formate de la dispecer: antet, rând compact, opriri pe grupe', () => 
     expect(r.pasageri).toBe(3);
   });
 });
+
+describe('mesaje întrerupte (o rezervare în mai multe mesaje)', () => {
+  const p = (ora: string, cine = 'Dispecer') => `[29/11, ${ora}] ${cine}: `;
+  const date = '1 ate 18:00 Stockholm 29.11 Azi Ion Pop tlf+46700000021';
+  const ZI = '2026-11-29';
+
+  it('datele, plata și ruta devin o singură rezervare', () => {
+    const rez = parseMesaje([p('08:32') + date, p('08:32') + 'Achită 40€', p('08:32') + 'Budapesta -Arad'].join('\n'), ZI);
+    expect(rez.note).toEqual([]);
+    expect(rez.rezervari).toHaveLength(1);
+    expect(rez.rezervari[0]).toMatchObject({
+      nume: 'Ion Pop',
+      telefoane: [{ numar: '+46700000021' }],
+      pasageri: 1,
+      ora: '18:00',
+      orasZbor: 'Stockholm',
+      data: ZI,
+      directie: 'retur',
+      destinatie: 'Budapesta',
+      preluare: 'Aeroport Budapesta',
+      lasare: 'Arad',
+      plata: { stare: 'de_incasat', suma: 40, moneda: 'EUR', notaPret: 'Achită 40€' },
+    });
+    expect(rez.rezervari[0].observatii).toBeUndefined();
+  });
+
+  it('merge și lipit fără antetele WhatsApp', () => {
+    const rez = parseMesaje([date, 'Achită 40€', 'Budapesta -Arad'].join('\n'), ZI);
+    expect(rez.rezervari).toHaveLength(1);
+    expect(rez.rezervari[0]).toMatchObject({ lasare: 'Arad', plata: { suma: 40 } });
+  });
+
+  it('două rezervări la rând își păstrează bucățile; telefonul și adresa pot veni separat', () => {
+    const rez = parseMesaje(
+      [
+        p('08:32') + date,
+        p('08:32') + 'Achită 40€',
+        p('08:32') + 'Budapesta -Arad',
+        p('08:33') + '2 dec 15:20 30.11 Maria Test',
+        p('08:33') + '+40 700 000 022',
+        p('08:34') + 'str. Exemplu nr 5',
+        p('08:34') + 'Arad - Budapesta',
+        p('08:34') + 'Achitat',
+      ].join('\n'),
+      ZI,
+    );
+    expect(rez.note).toEqual([]);
+    expect(rez.rezervari).toHaveLength(2);
+    expect(rez.rezervari[0].plata.suma).toBe(40);
+    expect(rez.rezervari[1]).toMatchObject({
+      nume: 'Maria Test',
+      telefoane: [{ numar: '+40 700 000 022' }],
+      pasageri: 2,
+      ora: '15:20',
+      data: '2026-11-30',
+      directie: 'dus',
+      preluare: 'Arad, str. Exemplu nr 5',
+      lasare: 'Aeroport Budapesta',
+      plata: { stare: 'achitat' },
+    });
+  });
+
+  it('al doilea telefon, în orice format, nu rupe lipirea', () => {
+    const rez = parseMesaje(
+      [p('08:32') + date, p('08:32') + '+49 (111) 222-3333', p('08:32') + 'Achită 40€', p('08:32') + 'Budapesta -Arad'].join('\n'),
+      ZI,
+    );
+    expect(rez.note).toEqual([]);
+    expect(rez.rezervari[0].telefoane.map((x) => x.numar)).toEqual(['+46700000021', '+49 (111) 222-3333']);
+    expect(rez.rezervari[0]).toMatchObject({ lasare: 'Arad', plata: { suma: 40 } });
+  });
+
+  it('ruta trimisă înaintea datelor se lipește de ele', () => {
+    const rez = parseMesaje([p('08:32') + 'Budapesta -Arad', p('08:32') + date].join('\n'), ZI);
+    expect(rez.note).toEqual([]);
+    expect(rez.rezervari[0].lasare).toBe('Arad');
+  });
+
+  it('nu lipește mesaje de la alt expeditor, târzii sau instrucțiuni', () => {
+    const rez = parseMesaje(
+      [p('08:32') + date, p('08:33', 'Altcineva') + 'Achită 40€', p('09:30') + 'Budapesta -Arad', p('09:31') + 'Sunați când ajungeți'].join('\n'),
+      ZI,
+    );
+    expect(rez.rezervari).toHaveLength(1);
+    expect(rez.rezervari[0].lasare).toBeUndefined();
+    expect(rez.rezervari[0].plata.suma).toBeUndefined();
+    expect(rez.note).toHaveLength(3);
+  });
+
+  it('anul datei fără an trece peste Revelion', () => {
+    const r = parseMesaje('1 ate 10:00 Roma 02.01 Ion Pop +46700000021', '2026-12-30').rezervari[0];
+    expect(r).toMatchObject({ nume: 'Ion Pop', data: '2027-01-02', orasZbor: 'Roma' });
+  });
+
+  it('numărul de stradă „12/3" nu e dată', () => {
+    const r = parseMesaje('Ion Pop +40700000023 str. Exemplu nr 12/3', '2026-11-29').rezervari[0];
+    expect(r.data).toBeUndefined();
+  });
+});

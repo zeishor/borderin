@@ -26,6 +26,8 @@ Rulare: `npm install`, apoi `npm run dev`; teste: `npm test`; publicare pe GitHu
 - Zbor: cod (ex. FR5249, W6 2289) și oraș/aeroport, extrase din mesajul dispecerului (coloana de oră sau oriunde în text), afișate pe card.
 - Nume (o singură valoare, ordinea prenume/nume nu e fixă), unul sau mai multe telefoane cu etichetă, număr de pasageri, pasageri cu nume/telefon/bagaje, locuri de preluare și lăsare, ora (zbor sau preluare), zbor/oraș, observații.
 - Plată: de încasat (sume posibile, lei/euro) sau achitat (bancă, OP, factură). Modul de plată decide, nu prezența prețului.
+- Când mesajul are prețul doar în euro, apare și varianta în lei (implicit 1 € = 5,5 lei, reglabil la „Curs valutar").
+- Încasarea poate fi în mână sau pe **Revolut** (cu poza dovezii, făcută din aplicație). Banii de pe Revolut nu sunt la șofer și nu intră în decont.
 - Păstrează textul original al mesajului.
 - Etichete brute (ex. „PRIVAT", sursa/clientul) afișate ca atare, fără reguli deduse din ele.
 

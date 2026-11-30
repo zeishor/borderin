@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { go } from '../router';
 import { deleteCheltuiala, deleteCursa, newId, saveBilet, saveCheltuiala, saveCursa, saveRezervare, useStore } from '../store';
-import { arePlataIncasata, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, titluCursa, totalPasageri } from '../format';
+import { arePlataIncasata, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
 import { IN_UNGARIA, oreSugerate } from '../ore';
@@ -50,9 +50,13 @@ function Sectiune(props: { titlu: string; lista: Rezervare[] }) {
                 <span class="ruta-text">{r.lasare || '?'}</span>
               </span>
             )}
-            <span class={r.plata.stare === 'achitat' ? 'pill achitat' : 'pill de-incasat'}>
-              {r.plata.stare === 'achitat' ? 'Achitat' : `De încasat ${textDeIncasat([r])}`}
-            </span>
+            {r.plata.stare !== 'achitat' && textDeIncasat([r]) === '—' && textRevolut([r]) !== '—' ? (
+              <span class="pill achitat">Plătit pe Revolut</span>
+            ) : (
+              <span class={r.plata.stare === 'achitat' ? 'pill achitat' : 'pill de-incasat'}>
+                {r.plata.stare === 'achitat' ? 'Achitat' : `De încasat ${textDeIncasat([r])}`}
+              </span>
+            )}
             {r.plata.stare === 'achitat' && textDeIncasat([r]) !== '—' && (
               <span class="pill de-incasat">Restanță {textDeIncasat([r])}</span>
             )}
@@ -231,6 +235,12 @@ export function CursaScreen({ id }: { id: string }) {
         <div class="total">
           <span>Total încasat</span>
           <strong>{textIncasat(ale)}</strong>
+        </div>
+      )}
+      {textRevolut(ale) !== '—' && (
+        <div class="total">
+          <span>Pe Revolut (nu sunt la tine)</span>
+          <strong>{textRevolut(ale)}</strong>
         </div>
       )}
 

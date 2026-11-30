@@ -19,6 +19,17 @@ describe('plăți', () => {
     expect(optiuniPlata({ stare: 'de_incasat', moneda: 'EUR' })).toEqual([]);
   });
 
+  it('prețul doar în euro primește și varianta în lei; cel scris în lei are prioritate', () => {
+    expect(optiuniPlata({ stare: 'de_incasat', suma: 40, moneda: 'EUR', notaPret: '40 euro' }, 5.5)).toEqual([
+      { suma: 40, moneda: 'EUR' },
+      { suma: 220, moneda: 'RON' },
+    ]);
+    expect(optiuniPlata({ stare: 'de_incasat', suma: 15, moneda: 'EUR' }, 5.5)[1]).toEqual({ suma: 83, moneda: 'RON' });
+    expect(optiuniPlata({ stare: 'de_incasat', suma: 40, moneda: 'EUR', notaPret: '40 euro / 200 lei' }, 5.5)).toHaveLength(2);
+    expect(optiuniPlata({ stare: 'de_incasat', suma: 200, moneda: 'RON' }, 5.5)).toEqual([{ suma: 200, moneda: 'RON' }]);
+    expect(optiuniPlata({ stare: 'de_incasat', suma: 35, moneda: 'GBP' }, 5.5)).toHaveLength(1);
+  });
+
   it('încasat scade din „de încasat" și se adună pe monede, separat', () => {
     const lista = [
       rez({ stare: 'de_incasat', suma: 40, moneda: 'EUR', notaPret: '40 euro / 220 lei', incasat: { suma: 220, moneda: 'RON' } }),

@@ -7,13 +7,23 @@ export interface Telefon {
   eticheta?: string;
 }
 
+/** O plată primită de la client. */
+export interface Incasat {
+  suma: number;
+  moneda: Moneda;
+  /** Transfer pe Revolut: banii nu sunt la șofer, deci nu intră în decont. */
+  revolut?: boolean;
+  /** Poza dovezii transferului (data URL, micșorată). */
+  dovada?: string;
+}
+
 /** Sumă restantă pe lângă preț (ex. „încă 50 euro restanți"), de încasat separat. */
 export interface ExtraPlata {
   suma: number;
   moneda: Moneda;
   /** Cum a fost numită în mesaj: „restanță", „în plus" etc. */
   nota?: string;
-  incasat?: { suma: number; moneda: Moneda };
+  incasat?: Incasat;
 }
 
 export interface Plata {
@@ -24,8 +34,8 @@ export interface Plata {
   moneda: Moneda;
   /** Prețul așa cum e scris în mesaj, ex. „40 euro / 220 lei". */
   notaPret?: string;
-  /** Ce a plătit efectiv clientul șoferului (ex. alege lei în loc de euro). */
-  incasat?: { suma: number; moneda: Moneda };
+  /** Ce a plătit efectiv clientul (ex. alege lei în loc de euro), în mână sau pe Revolut. */
+  incasat?: Incasat;
   /** Sume restante peste preț, fiecare cu încasarea ei. */
   extra?: ExtraPlata[];
 }
@@ -166,6 +176,8 @@ export interface Setari {
   spalatorieMareRon: number;
   /** Cursuri de schimb: 1 EUR = x lei etc. Lipsa unui curs înseamnă „necunoscut". */
   cursuri: Cursuri;
+  /** Cât ceri în lei pentru 1 € când mesajul are prețul doar în euro. 0 = fără variantă în lei. */
+  leiPeEuroClient: number;
   /** Salariul de bază lunar, în lei. Nu se decontează, doar se afișează în rezumatul lunii. */
   salariuBazaRon: number;
   /** Câte curse locale pe lună sunt incluse în salariu și nu se decontează (primele din lună, după dată). */

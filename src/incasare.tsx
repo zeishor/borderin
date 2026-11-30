@@ -1,57 +1,145 @@
-import { fmtSuma, optiuniPlata, type Suma } from './format';
-import { saveRezervare } from './store';
-import type { ExtraPlata, Rezervare } from './types';
+import { Fragment } from 'preact';
+import { useState } from 'preact/hooks';
+import { pozaDovada } from './dovada';
+import { Fereastra } from './fereastra';
+import { fmtSuma, optiuniPlata } from './format';
+import { saveRezervare, useStore } from './store';
+import type { ExtraPlata, Incasat, Rezervare } from './types';
+
+/** Buton care deschide camera (sau galeria) și întoarce poza dovezii. */
+function AlegePoza(props: { clasa: string; text: string; galerie?: boolean; onPoza: (dovada: string) => void }) {
+  async function ales(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const foto = input.files?.[0];
+    input.value = '';
+    if (!foto) return;
+    try {
+      props.onPoza(await pozaDovada(foto));
+    } catch {
+      alert('Nu am putut citi poza. Încearcă din nou.');
+    }
+  }
+  return (
+    <label class={props.clasa}>
+      {props.text}
+      <input type="file" accept="image/*" capture={props.galerie ? undefined : 'environment'} hidden onChange={ales} />
+    </label>
+  );
+}
+
+/** O plată deja încasată: în mână sau pe Revolut (cu dovada). */
+function Platit(props: { x: Incasat; eticheta: string; onSchimba: (x: Incasat | undefined) => void }) {
+  const { x } = props;
+  const [vezi, setVezi] = useState(false);
+  const suma = fmtSuma(x.suma, x.moneda);
+
+  if (!x.revolut) {
+    return (
+      <>
+        <span class="ok">
+          {props.eticheta}: {suma} ✓
+        </span>
+        <button onClick={() => props.onSchimba(undefined)}>Anulează</button>
+      </>
+    );
+  }
+  return (
+    <>
+      <span class="ok">
+        {props.eticheta} pe Revolut: {suma} ✓
+      </span>
+      <button onClick={() => setVezi(true)}>📷 Dovada</button>
+      <button onClick={() => confirm('Anulezi plata pe Revolut? Poza dovezii se șterge.') && props.onSchimba(undefined)}>Anulează</button>
+      {vezi && (
+        <Fereastra titlu={`Revolut: ${suma}`} onClose={() => setVezi(false)}>
+          {x.dovada && <img class="poza dovada" src={x.dovada} alt="Dovada plății pe Revolut" />}
+          <div class="row">
+            <AlegePoza clasa="btn grow" text="Altă poză" onPoza={(dovada) => props.onSchimba({ ...x, dovada })} />
+            <AlegePoza clasa="btn grow" text="Din galerie" galerie onPoza={(dovada) => props.onSchimba({ ...x, dovada })} />
+          </div>
+        </Fereastra>
+      )}
+    </>
+  );
+}
 
 /**
- * Butoane „Am încasat" (câte unul pe variantă de plată) sau starea încasării, cu anulare.
- * Restanțele (sume extra peste preț) au butoane separate, evidențiate, ca să nu se piardă.
+ * Butoane „Am încasat" și „Revolut" (câte unul pe variantă de plată) sau starea încasării, cu anulare.
+ * Revolut cere poza dovezii; banii aceia nu sunt la șofer. Restanțele (sume extra peste preț) au butoane separate, evidențiate, ca să nu se piardă.
  */
 export function Incasare({ r }: { r: Rezervare }) {
   const { plata } = r;
+  const { leiPeEuroClient } = useStore().setari;
 
-  const seteaza = (incasat: Suma | undefined) => saveRezervare({ ...r, plata: { ...plata, incasat } });
+  const seteaza = (incasat: Incasat | undefined) => saveRezervare({ ...r, plata: { ...plata, incasat } });
   const schimbaExtra = (i: number, f: (x: ExtraPlata) => ExtraPlata | undefined) =>
     saveRezervare({
       ...r,
       plata: { ...plata, extra: (plata.extra ?? []).flatMap((x, j) => (j === i ? (f(x) ? [f(x)!] : []) : [x])) },
     });
 
-  const optiuni = plata.stare === 'achitat' || plata.incasat ? [] : optiuniPlata(plata);
+  const optiuni = plata.stare === 'achitat' || plata.incasat ? [] : optiuniPlata(plata, leiPeEuroClient);
 
   return (
     <>
       {plata.stare !== 'achitat' && plata.incasat && (
         <div class="actiuni">
-          <span class="ok">Încasat: {fmtSuma(plata.incasat.suma, plata.incasat.moneda)} ✓</span>
-          <button onClick={() => seteaza(undefined)}>Anulează</button>
+          <Platit x={plata.incasat} eticheta="Încasat" onSchimba={seteaza} />
         </div>
       )}
       {optiuni.length > 0 && (
-        <div class="actiuni">
-          {optiuni.map((o) => (
-            <button key={`${o.suma}${o.moneda}`} class="incaseaza" onClick={() => seteaza(o)}>
-              Am încasat {fmtSuma(o.suma, o.moneda)}
-            </button>
-          ))}
-        </div>
-      )}
-      {(plata.extra ?? []).map((x, i) => (
-        <div class="actiuni" key={`${x.suma}${x.moneda}${i}`}>
-          {x.incasat ? (
-            <>
-              <span class="ok">
-                Încasat {x.nota ?? 'extra'}: {fmtSuma(x.incasat.suma, x.incasat.moneda)} ✓
-              </span>
-              <button onClick={() => schimbaExtra(i, (e) => ({ ...e, incasat: undefined }))}>Anulează</button>
-            </>
-          ) : (
-            <>
-              <button
-                class="incaseaza extra"
-                onClick={() => schimbaExtra(i, (e) => ({ ...e, incasat: { suma: e.suma, moneda: e.moneda } }))}
-              >
-                ⚠ Am încasat {x.nota ?? 'extra'} {fmtSuma(x.suma, x.moneda)}
+        <>
+          <div class="actiuni">
+            {optiuni.map((o) => (
+              <button key={`${o.suma}${o.moneda}`} class="incaseaza" onClick={() => seteaza(o)}>
+                Am încasat {fmtSuma(o.suma, o.moneda)}
               </button>
+            ))}
+          </div>
+          <div class="actiuni">
+            {optiuni.map((o) => (
+              <AlegePoza
+                key={`${o.suma}${o.moneda}`}
+                clasa="btn revolut"
+                text={`📷 Revolut ${fmtSuma(o.suma, o.moneda)}`}
+                onPoza={(dovada) => seteaza({ ...o, revolut: true, dovada })}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      {(plata.extra ?? []).map((x, i) => {
+        const cheie = `${x.suma}${x.moneda}${i}`;
+        if (x.incasat) {
+          return (
+            <div class="actiuni" key={cheie}>
+              <Platit
+                x={x.incasat}
+                eticheta={`Încasat ${x.nota ?? 'extra'}`}
+                onSchimba={(incasat) => schimbaExtra(i, (e) => ({ ...e, incasat }))}
+              />
+            </div>
+          );
+        }
+        const variante = optiuniPlata({ stare: 'de_incasat', suma: x.suma, moneda: x.moneda }, leiPeEuroClient);
+        return (
+          <Fragment key={cheie}>
+            <div class="actiuni">
+              {variante.map((o) => (
+                <button key={o.moneda} class="incaseaza extra" onClick={() => schimbaExtra(i, (e) => ({ ...e, incasat: o }))}>
+                  ⚠ Am încasat {x.nota ?? 'extra'} {fmtSuma(o.suma, o.moneda)}
+                </button>
+              ))}
+            </div>
+            <div class="actiuni">
+              {variante.map((o) => (
+                <AlegePoza
+                  key={o.moneda}
+                  clasa="btn revolut"
+                  text={`📷 Revolut ${fmtSuma(o.suma, o.moneda)}`}
+                  onPoza={(dovada) => schimbaExtra(i, (e) => ({ ...e, incasat: { ...o, revolut: true, dovada } }))}
+                />
+              ))}
               <button
                 aria-label="Nu e sumă extra"
                 title="Nu e sumă extra: scoate"
@@ -59,10 +147,10 @@ export function Incasare({ r }: { r: Rezervare }) {
               >
                 ✕
               </button>
-            </>
-          )}
-        </div>
-      ))}
+            </div>
+          </Fragment>
+        );
+      })}
     </>
   );
 }

@@ -28,14 +28,21 @@ export interface Suma {
 
 type Totaluri = Record<Moneda, number>;
 
-/** Variantele de plată: suma setată, plus cele din prețul scris (ex. 40 € sau 220 lei). */
-export function optiuniPlata(p: Plata): Suma[] {
+/**
+ * Variantele de plată: suma setată, plus cele din prețul scris (ex. 40 € sau 220 lei).
+ * Dacă mesajul nu dă preț în lei, se adaugă cel calculat din euro, la `leiPeEuro`.
+ */
+export function optiuniPlata(p: Plata, leiPeEuro = 0): Suma[] {
   const lista: Suma[] = [];
   const adauga = (x: Suma) => {
     if (x.suma > 0 && !lista.some((y) => y.suma === x.suma && y.moneda === x.moneda)) lista.push(x);
   };
   if (p.suma) adauga({ suma: p.suma, moneda: p.moneda });
   for (const x of sumeDinText(p.notaPret ?? '')) adauga(x);
+  const euro = lista.find((x) => x.moneda === 'EUR');
+  if (euro && leiPeEuro > 0 && !lista.some((x) => x.moneda === 'RON')) {
+    adauga({ suma: Math.round(euro.suma * leiPeEuro), moneda: 'RON' });
+  }
   return lista;
 }
 
@@ -49,15 +56,21 @@ export function deIncasat(rezervari: Rezervare[]): Totaluri {
   return total;
 }
 
-/** Sumele încasate efectiv de șofer, separat pe monede. */
-export function incasat(rezervari: Rezervare[]): Totaluri {
+function totalPlati(rezervari: Rezervare[], revolut: boolean): Totaluri {
   const total: Totaluri = zero();
   for (const r of rezervari) {
-    if (r.plata.incasat) total[r.plata.incasat.moneda] += r.plata.incasat.suma;
-    for (const x of r.plata.extra ?? []) if (x.incasat) total[x.incasat.moneda] += x.incasat.suma;
+    for (const x of [r.plata.incasat, ...(r.plata.extra ?? []).map((e) => e.incasat)]) {
+      if (x && !!x.revolut === revolut) total[x.moneda] += x.suma;
+    }
   }
   return total;
 }
+
+/** Banii încasați în mână de șofer (cei care intră în decont), separat pe monede. */
+export const incasat = (rezervari: Rezervare[]) => totalPlati(rezervari, false);
+
+/** Banii plătiți de clienți pe Revolut: încasați, dar nu sunt la șofer. */
+export const peRevolut = (rezervari: Rezervare[]) => totalPlati(rezervari, true);
 
 export function textBani(t: Totaluri): string {
   const parti = MONEDE.filter((m) => t[m] > 0).map((m) => fmtSuma(t[m], m));
@@ -66,6 +79,7 @@ export function textBani(t: Totaluri): string {
 
 export const textDeIncasat = (rezervari: Rezervare[]) => textBani(deIncasat(rezervari));
 export const textIncasat = (rezervari: Rezervare[]) => textBani(incasat(rezervari));
+export const textRevolut = (rezervari: Rezervare[]) => textBani(peRevolut(rezervari));
 /** Mai e ceva de încasat la aceste rezervări (inclusiv restanțe)? */
 export const areDeIncasat = (rezervari: Rezervare[]) => MONEDE.some((m) => deIncasat(rezervari)[m] > 0);
 export const arePlataIncasata = (rezervari: Rezervare[]) => MONEDE.some((m) => incasat(rezervari)[m] > 0);

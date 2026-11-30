@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { calculeazaSold, impartire, monedeNecesareCurs, restDePredat, textImpartire } from '../decont';
 import { analizaCursa, type AnalizaCursa } from '../decontcursa';
 import { citesteCurs, cursPentru, inRon } from '../curs';
-import { azi, fmtData, fmtSuma, textBani, titluCursa } from '../format';
+import { azi, fmtData, fmtSuma, textBani, textRevolut, titluCursa } from '../format';
 import { newId, saveDecont, useStore } from '../store';
 import { Field, Screen } from '../ui';
 import { MONEDE, zero } from '../monede';
@@ -111,6 +111,7 @@ export function DecontScreen({ preselect }: { preselect?: string }) {
   const sumaCurse = alese.reduce((t, a) => t + a.sumaCursa, 0);
   const sumaSpal = alese.reduce((t, a) => t + a.spalari.suma, 0);
   const platite = [...bileteAlese, ...cheltuieliAlese];
+  const revolut = textRevolut(rezervari.filter((r) => alese.some((a) => a.cursa.id === r.cursaId)));
   const sold = calculeazaSold({ curse: sumaCurse, spalatorii: sumaSpal, bilete: platite, predat, cursuri });
   const necesare = monedeNecesareCurs(incasat, platite) as MonedaCurs[];
   const lipsaCurs = necesare.filter((m) => cursuri[m] === undefined);
@@ -205,6 +206,7 @@ export function DecontScreen({ preselect }: { preselect?: string }) {
                 suma={m === 'RON' ? lei(incasat[m]) : cursuri[m] ? lei(incasat[m] * cursuri[m]!) : '—'}
               />
             ))}
+            {revolut !== '—' && <p class="muted">Pe Revolut: {revolut}. Nu sunt la tine, nu intră în decont.</p>}
 
             <hr />
             <Rand titlu nume="Partea ta" suma={lipsaCurs.length ? '—' : `− ${lei(sold.deLuat)}`} />

@@ -1,4 +1,3 @@
-import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { pozaDovada } from './dovada';
 import { Fereastra } from './fereastra';
@@ -24,6 +23,47 @@ function AlegePoza(props: { clasa: string; text: string; galerie?: boolean; onPo
       {props.text}
       <input type="file" accept="image/*" capture={props.galerie ? undefined : 'environment'} hidden onChange={ales} />
     </label>
+  );
+}
+
+/**
+ * Butonul „Revolut": o fereastră în care alegi suma (dacă sunt mai multe) și de unde vine dovada,
+ * din cameră sau din galerie (captură trimisă de pasager).
+ */
+function ButonRevolut(props: { variante: Incasat[]; onPlata: (x: Incasat) => void }) {
+  const [deschis, setDeschis] = useState(false);
+  const [ales, setAles] = useState(0);
+  const o = props.variante[ales] ?? props.variante[0];
+
+  function gata(dovada: string) {
+    setDeschis(false);
+    props.onPlata({ ...o, revolut: true, dovada });
+  }
+
+  return (
+    <>
+      <button class="revolut" onClick={() => setDeschis(true)}>
+        Revolut
+      </button>
+      {deschis && (
+        <Fereastra titlu={`Revolut: ${fmtSuma(o.suma, o.moneda)}`} onClose={() => setDeschis(false)}>
+          {props.variante.length > 1 && (
+            <div class="row">
+              {props.variante.map((v, i) => (
+                <button key={v.moneda} class={v === o ? 'grow ales' : 'grow'} aria-pressed={v === o} onClick={() => setAles(i)}>
+                  {fmtSuma(v.suma, v.moneda)}
+                </button>
+              ))}
+            </div>
+          )}
+          <p class="muted">Dovada plății:</p>
+          <div class="row">
+            <AlegePoza clasa="btn grow" text="📷 Cameră" onPoza={gata} />
+            <AlegePoza clasa="btn grow" text="🖼 Galerie" galerie onPoza={gata} />
+          </div>
+        </Fereastra>
+      )}
+    </>
   );
 }
 
@@ -88,25 +128,14 @@ export function Incasare({ r }: { r: Rezervare }) {
         </div>
       )}
       {optiuni.length > 0 && (
-        <>
-          <div class="actiuni">
-            {optiuni.map((o) => (
-              <button key={`${o.suma}${o.moneda}`} class="incaseaza" onClick={() => seteaza(o)}>
-                Am încasat {fmtSuma(o.suma, o.moneda)}
-              </button>
-            ))}
-          </div>
-          <div class="actiuni">
-            {optiuni.map((o) => (
-              <AlegePoza
-                key={`${o.suma}${o.moneda}`}
-                clasa="btn revolut"
-                text={`📷 Revolut ${fmtSuma(o.suma, o.moneda)}`}
-                onPoza={(dovada) => seteaza({ ...o, revolut: true, dovada })}
-              />
-            ))}
-          </div>
-        </>
+        <div class="actiuni">
+          {optiuni.map((o) => (
+            <button key={`${o.suma}${o.moneda}`} class="incaseaza" onClick={() => seteaza(o)}>
+              Am încasat {fmtSuma(o.suma, o.moneda)}
+            </button>
+          ))}
+          <ButonRevolut variante={optiuni} onPlata={seteaza} />
+        </div>
       )}
       {(plata.extra ?? []).map((x, i) => {
         const cheie = `${x.suma}${x.moneda}${i}`;
@@ -123,32 +152,21 @@ export function Incasare({ r }: { r: Rezervare }) {
         }
         const variante = optiuniPlata({ stare: 'de_incasat', suma: x.suma, moneda: x.moneda }, leiPeEuroClient);
         return (
-          <Fragment key={cheie}>
-            <div class="actiuni">
-              {variante.map((o) => (
-                <button key={o.moneda} class="incaseaza extra" onClick={() => schimbaExtra(i, (e) => ({ ...e, incasat: o }))}>
-                  ⚠ Am încasat {x.nota ?? 'extra'} {fmtSuma(o.suma, o.moneda)}
-                </button>
-              ))}
-            </div>
-            <div class="actiuni">
-              {variante.map((o) => (
-                <AlegePoza
-                  key={o.moneda}
-                  clasa="btn revolut"
-                  text={`📷 Revolut ${fmtSuma(o.suma, o.moneda)}`}
-                  onPoza={(dovada) => schimbaExtra(i, (e) => ({ ...e, incasat: { ...o, revolut: true, dovada } }))}
-                />
-              ))}
-              <button
-                aria-label="Nu e sumă extra"
-                title="Nu e sumă extra: scoate"
-                onClick={() => confirm(`Scoți ${fmtSuma(x.suma, x.moneda)} (${x.nota ?? 'extra'}) din această rezervare?`) && schimbaExtra(i, () => undefined)}
-              >
-                ✕
+          <div class="actiuni" key={cheie}>
+            {variante.map((o) => (
+              <button key={o.moneda} class="incaseaza extra" onClick={() => schimbaExtra(i, (e) => ({ ...e, incasat: o }))}>
+                ⚠ Am încasat {x.nota ?? 'extra'} {fmtSuma(o.suma, o.moneda)}
               </button>
-            </div>
-          </Fragment>
+            ))}
+            <ButonRevolut variante={variante} onPlata={(incasat) => schimbaExtra(i, (e) => ({ ...e, incasat }))} />
+            <button
+              aria-label="Nu e sumă extra"
+              title="Nu e sumă extra: scoate"
+              onClick={() => confirm(`Scoți ${fmtSuma(x.suma, x.moneda)} (${x.nota ?? 'extra'}) din această rezervare?`) && schimbaExtra(i, () => undefined)}
+            >
+              ✕
+            </button>
+          </div>
         );
       })}
     </>

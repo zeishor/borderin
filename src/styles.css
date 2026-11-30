@@ -197,7 +197,8 @@ h2.day.separator { margin-top: 28px; }
 .actiuni .incaseaza { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .ok { font-weight: 700; color: var(--ok); }
 a.wa { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
-.actiuni .btn.revolut { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 2px solid var(--accent); color: var(--accent); font-weight: 600; }
+.actiuni button.revolut { border: 2px solid var(--accent); color: var(--accent); font-weight: 600; }
+.modal button.ales { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .poza.dovada { max-height: 60vh; }
 
 /* Totaluri */

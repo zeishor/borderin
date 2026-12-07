@@ -1,11 +1,12 @@
 import { useRef } from 'preact/hooks';
 import { MESAJE_IMPLICITE, VARIABILE } from '../contact';
+import { Fereastra } from '../fereastra';
 import { newId, saveSetari, useStore } from '../store';
 import type { MesajSablon } from '../types';
 import { Field } from '../ui';
 
-/** Setări: lista de mesaje către pasageri, cu variabile care se completează din rezervare. */
-export function MesajeEditor() {
+/** Fereastra „Mesaje către pasageri": lista de mesaje, cu variabile care se completează din rezervare. */
+export function MesajeManager({ onClose }: { onClose: () => void }) {
   const { setari } = useStore();
   const campuri = useRef(new Map<string, HTMLTextAreaElement>());
   const mesaje = setari.mesaje;
@@ -31,8 +32,7 @@ export function MesajeEditor() {
   }
 
   return (
-    <>
-      <h2 class="day">Mesaje către pasageri</h2>
+    <Fereastra titlu="Mesaje către pasageri" onClose={onClose}>
       <p class="muted">
         La „Scrie” de pe o rezervare alegi unul dintre aceste mesaje și se deschide WhatsApp cu el. Variabilele (apasă ca să le pui în text) se completează singure din rezervare.
       </p>
@@ -74,6 +74,6 @@ export function MesajeEditor() {
         <button onClick={() => salveaza([...mesaje, { id: newId(), titlu: 'Mesaj nou', text: '' }])}>+ Mesaj nou</button>
         <button onClick={() => salveaza(MESAJE_IMPLICITE)}>Mesajele implicite</button>
       </div>
-    </>
+    </Fereastra>
   );
 }

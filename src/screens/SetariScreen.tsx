@@ -8,12 +8,13 @@ import { salveazaTema, TEME, temaAleasa, type Tema } from '../tema';
 import { NAVIGATII, navigatieAleasa, salveazaNavigatie, type Navigatie } from '../nav';
 import { citesteBackup, descarcaBackup as descarca, importa, trimiteBackup } from '../backup';
 import { salveazaTracker, TRACKERE, trackerAles, type Tracker } from '../zbor';
-import { MesajeEditor } from './MesajeEditor';
+import { MesajeManager } from './MesajeEditor';
 
 export function SetariScreen() {
   const { masini, setari } = useStore();
   const [masiniDeschis, setMasiniDeschis] = useState(false);
   const [cursDeschis, setCursDeschis] = useState(false);
+  const [mesajeDeschis, setMesajeDeschis] = useState(false);
   const [preturiDeschis, setPreturiDeschis] = useState(false);
   const [tema, setTema] = useState<Tema>(temaAleasa());
   const [nav, setNav] = useState<Navigatie>(navigatieAleasa());
@@ -67,7 +68,13 @@ export function SetariScreen() {
       {preturiDeschis && <PreturiManager onClose={() => setPreturiDeschis(false)} />}
       {cursDeschis && <CursManager onClose={() => setCursDeschis(false)} />}
 
-      <MesajeEditor />
+      <h2 class="day">Mesaje</h2>
+      <div class="row">
+        <button class="grow" onClick={() => setMesajeDeschis(true)}>
+          💬 Mesaje către pasageri
+        </button>
+      </div>
+      {mesajeDeschis && <MesajeManager onClose={() => setMesajeDeschis(false)} />}
 
       <h2 class="day">Backup date</h2>
       <p class="muted">Datele stau doar în telefon. Descarcă din când în când un backup și păstrează-l în altă parte.</p>

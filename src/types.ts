@@ -113,6 +113,8 @@ export interface PlanPreluare {
   iesire?: string;
   /** Duratele sunt estimate din distanțe, fără serviciul de rute. */
   estimat: boolean;
+  /** Serviciul care a dat adresele și duratele. */
+  sursa?: 'tomtom' | 'ors';
   startAprox?: boolean;
   startGasit?: string;
 }
@@ -183,6 +185,8 @@ export interface Setari {
   minuteGranita: number;
   /** Cheia gratuită openrouteservice. Rămâne pe telefon (nu intră în backup). */
   orsCheie: string;
+  /** Cheia TomTom (gratuită): adrese mai bune și durate cu trafic. Dacă există, are prioritate față de openrouteservice. */
+  tomtomCheie: string;
   /** Cât se decontează pentru o spălare a mașinii mici (până la 4 locuri), în RON. */
   spalatorieMicaRon: number;
   /** Cât se decontează pentru o spălare a mașinii mari (peste 4 locuri), în RON. */

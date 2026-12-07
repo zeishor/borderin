@@ -101,7 +101,7 @@ export function PlanScreen({ id }: { id: string }) {
         {lucreaza ? 'Calculez…' : plan ? 'Recalculează ruta' : 'Calculează ruta'}
       </button>
       {eroare && <p class="aviz">{eroare}</p>}
-      {!setari.orsCheie && <p class="muted">Fără cheie openrouteservice (Setări), duratele sunt doar estimate din distanțe.</p>}
+      {!setari.orsCheie && !setari.tomtomCheie && <p class="muted">Fără cheie TomTom sau openrouteservice (Setări), duratele sunt doar estimate din distanțe.</p>}
       {schimbat && <p class="aviz">Rezervările s-au schimbat. Recalculează ruta.</p>}
 
       {plan && (

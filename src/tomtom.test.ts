@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { alegeRezultat, cautaAdresa, matrice } from './tomtom';
+
+const r = (type: string, streetName: string, municipality: string, extra: object = {}) => ({
+  type,
+  position: { lat: 45.7, lon: 21.2 },
+  address: { streetName, municipality, freeformAddress: `${streetName}, ${municipality}` },
+  ...extra,
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('rezultate TomTom', () => {
+  it('preferă strada cerută, cu număr, din localitatea cerută', () => {
+    const g = alegeRezultat([r('Street', 'Strada Exemplu', 'Timișoara'), r('Point Address', 'Strada Exemplu', 'Timișoara', { position: { lat: 1, lon: 2 } })], 'Timisoara', 'Strada Exemplu');
+    expect(g).toMatchObject({ precis: true, lat: 1, lon: 2 });
+  });
+  it('altă stradă sau altă localitate nu e precisă', () => {
+    expect(alegeRezultat([r('Street', 'Strada Altceva', 'Timișoara')], 'Timisoara', 'Strada Exemplu')?.precis).toBe(false);
+    expect(alegeRezultat([r('Street', 'Strada Exemplu', 'București')], 'Timisoara', 'Strada Exemplu')).toBeUndefined();
+  });
+});
+
+describe('cereri TomTom', () => {
+  it('geocodarea caută în România și întoarce primul rezultat precis', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: [r('Point Address', 'Strada Exemplu', 'Arad')] }) }));
+    vi.stubGlobal('fetch', fetch);
+    const g = await cautaAdresa(['Strada Exemplu 5, Arad'], 'Arad', 'Strada Exemplu', 'k');
+    expect(g?.precis).toBe(true);
+    const url = String((fetch.mock.calls[0] as unknown[])[0]);
+    expect(url).toContain('countrySet=RO');
+    expect(url).toContain('Strada%20Exemplu%205%2C%20Arad.json');
+  });
+  it('matricea: minute din secunde, null unde nu există drum, pe bucăți dacă e mare', async () => {
+    const cereri: any[] = [];
+    vi.stubGlobal('fetch', async (_u: string, init: { body: string }) => {
+      const corp = JSON.parse(init.body);
+      cereri.push(corp);
+      const data = corp.origins.flatMap((_: unknown, i: number) =>
+        corp.destinations.map((__: unknown, j: number) => ({ originIndex: i, destinationIndex: j, ...(i === j ? {} : { routeSummary: { travelTimeInSeconds: 600 } }) })),
+      );
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    });
+    const pct = Array.from({ length: 3 }, (_, i) => ({ lat: 45 + i, lon: 21 }));
+    const m = await matrice(pct, 'k');
+    expect(m).toEqual([[null, 10, 10], [10, null, 10], [10, 10, null]]);
+    expect(cereri[0].options).toMatchObject({ traffic: 'historical', travelMode: 'car', departAt: 'any' });
+    cereri.length = 0;
+    const mari = Array.from({ length: 30 }, (_, i) => ({ lat: 45 + i / 100, lon: 21 }));
+    expect((await matrice(mari, 'k')).length).toBe(30);
+    expect(cereri.length).toBe(5);
+  });
+  it('cheie refuzată → mesaj clar', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 403, json: async () => ({}) }));
+    await expect(matrice([{ lat: 1, lon: 1 }, { lat: 2, lon: 2 }], 'k')).rejects.toThrow(/Cheia TomTom/);
+  });
+});

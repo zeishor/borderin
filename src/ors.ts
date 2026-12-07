@@ -30,7 +30,7 @@ export interface Gasit extends Punct {
 }
 
 /** Cuvântul cel mai lung din numele străzii, după care se recunoaște în rezultat. */
-function cuvantStrada(strada: string): string {
+export function cuvantStrada(strada: string): string {
   const cuvinte = norm(strada).replace(/^(strada|bulevardul|calea|aleea|piata|splaiul|intrarea|soseaua)\s+/, '').split(/[^a-z0-9]+/);
   return cuvinte.sort((a, b) => b.length - a.length)[0] ?? '';
 }

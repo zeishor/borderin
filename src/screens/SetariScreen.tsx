@@ -170,7 +170,23 @@ export function SetariScreen() {
           onInput={(e) => saveSetari({ ...setari, minuteGranita: Number(e.currentTarget.value) || 0 })}
         />
       </Field>
-      <Field label="Cheia openrouteservice (gratuită)">
+      <Field label="Cheia TomTom (gratuită, recomandată)">
+        <input
+          type="password"
+          autocomplete="off"
+          value={setari.tomtomCheie}
+          onChange={(e) => saveSetari({ ...setari, tomtomCheie: e.currentTarget.value.trim() })}
+        />
+      </Field>
+      <p class="muted">
+        Cheia se ia de pe{' '}
+        <a href="https://developer.tomtom.com/" target="_blank" rel="noopener">
+          developer.tomtom.com
+        </a>
+        . Dă adrese mai exacte și durate cu trafic. Dacă o completezi, are prioritate față de openrouteservice. Rămâne pe telefon și
+        nu intră în backup; la calcul se trimit doar adresele.
+      </p>
+      <Field label="Cheia openrouteservice (gratuită, alternativă)">
         <input
           type="password"
           autocomplete="off"

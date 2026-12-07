@@ -65,7 +65,7 @@ export interface Rezervare {
   ora?: string;
   /** Codul zborului (ex. FR5249, W6 2289), pentru urmărirea întârzierilor. */
   zbor?: string;
-  /** Orașul/aeroportul zborului, cum scrie în mesaj (ex. Cagliari, STR, BRISTOL). */
+  /** Orașul/aeroportul zborului, cum scrie în mesaj (ex. Cagliari, STR, BRISTOL). La dus e destinația zborului. */
   orasZbor?: string;
   preluare?: string;
   lasare?: string;
@@ -75,6 +75,8 @@ export interface Rezervare {
   plata: Plata;
   textOriginal?: string;
   contactat?: Contact;
+  /** Când l-ai preluat (ms). Doar pentru rezervările de la dus, cu plan de preluare. */
+  preluat?: number;
 }
 
 export interface Masina {
@@ -109,8 +111,8 @@ export interface PlanPreluare {
   durate: Record<string, number>;
   /** Minute scrise de șofer; au prioritate. */
   corectii: Record<string, number>;
-  /** HH:MM, când vrei să ieși din țară. Lipsă = calculată din primul zbor. */
-  iesire?: string;
+  /** HH:MM, ora primului zbor scrisă de șofer când rezervările nu o au. */
+  zbor?: string;
   /** Duratele sunt estimate din distanțe, fără serviciul de rute. */
   estimat: boolean;
   /** Serviciul care a dat adresele și duratele. */

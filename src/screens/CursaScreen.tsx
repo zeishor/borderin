@@ -1,10 +1,13 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { go } from '../router';
 import { deleteCheltuiala, deleteCursa, newId, saveBilet, saveCheltuiala, saveCursa, saveRezervare, useStore } from '../store';
-import { arePlataIncasata, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
+import { arePlataIncasata, azi, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
 import { Contact } from '../contactbuton';
 import { ButonLipeste } from '../lipeste';
 import { necontactati } from '../contact';
+import { orarCursa } from '../orarcursa';
+import { cardurilePreluare, type CardPreluare } from '../preluare';
+import { oraDin } from '../ruta';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
 import { IN_UNGARIA, oreSugerate } from '../ore';
@@ -23,8 +26,10 @@ import { inRon } from '../curs';
 import { statusLocala } from '../locale';
 import type { MonedaBilet, Rezervare } from '../types';
 
-function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?: boolean }) {
-  const sortate = [...props.lista].sort((a, b) => (a.ora ?? '').localeCompare(b.ora ?? ''));
+function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare> }) {
+  // Cu plan de preluare, ordinea e cea a opririlor; ceilalți (fără oprire în plan) rămân la sfârșit, după oră.
+  const nr = (r: Rezervare) => props.carduri?.get(r.id)?.nr ?? Infinity;
+  const sortate = [...props.lista].sort((a, b) => nr(a) - nr(b) || (a.ora ?? '').localeCompare(b.ora ?? ''));
   const afisate = props.doarNecontactati ? necontactati(sortate) : sortate;
   return (
     <section>
@@ -33,8 +38,11 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
       </h2>
       {sortate.length === 0 && <p class="muted">Nimic aici.</p>}
       {sortate.length > 0 && afisate.length === 0 && <p class="muted">Toți au fost contactați.</p>}
-      {afisate.map((r) => (
-        <div key={r.id} class="rez">
+      {afisate.map((r) => {
+        const card = props.carduri?.get(r.id);
+        return (
+        <div key={r.id} class={card ? `rez preluare ${card.stare}${card.urmator ? ' urmator' : ''}` : 'rez'}>
+          {card && <span class="rez-nr" aria-hidden="true">{card.nr}</span>}
           <button class="rez-top" onClick={() => go(`/rezervare/${r.id}`)}>
             <span class="rez-head">
               {r.ora && <span class="ora">{r.ora}</span>}
@@ -44,7 +52,7 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
             {(r.zbor || r.orasZbor || r.eticheta) && (
               <span class="chips">
                 {r.zbor && <span class="chip zbor">✈ {r.zbor}</span>}
-                {r.orasZbor && <span class="chip">{r.orasZbor}</span>}
+                {r.orasZbor && <span class="chip">{r.directie === 'dus' ? `spre ${r.orasZbor}` : r.orasZbor}</span>}
                 {r.eticheta && <span class="chip">{r.eticheta}</span>}
               </span>
             )}
@@ -73,11 +81,27 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
               </a>
             </div>
           )}
+          {card && (
+            <div class="actiuni">
+              {r.preluat ? (
+                <>
+                  <span class="ok">✓ Preluat {new Date(r.preluat).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}</span>
+                  <button onClick={() => saveRezervare({ ...r, preluat: undefined })}>Anulează</button>
+                </>
+              ) : (
+                <>
+                  <button class="incaseaza" onClick={() => saveRezervare({ ...r, preluat: Date.now() })}>✓ Preluat</button>
+                  {card.ora !== undefined && <span class="muted">Planificat {oraDin(card.ora)}</span>}
+                </>
+              )}
+            </div>
+          )}
           <NavButoane preluare={r.preluare} lasare={r.lasare} />
           <Contact r={r} />
           <Incasare r={r} />
         </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
@@ -99,6 +123,14 @@ export function CursaScreen({ id }: { id: string }) {
   const dus = ale.filter((r) => r.directie === 'dus');
   const retur = ale.filter((r) => r.directie === 'retur');
   const sugerat = oreSugerate(ale, setari, cursa.destinatie);
+  // Culorile cardurilor depind de ora curentă: se reîmprospătează din jumătate în jumătate de minut.
+  const [, tic] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tic((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const acum = new Date();
+  const carduri = cardurilePreluare(cursa.plan, orarCursa(cursa, ale, setari).orar, dus, acum.getHours() * 60 + acum.getMinutes(), cursa.data === azi());
   const set = (patch: Partial<typeof cursa>) => saveCursa({ ...cursa, ...patch });
 
   const masina = masini.find((m) => m.id === cursa.masinaId);
@@ -273,7 +305,7 @@ export function CursaScreen({ id }: { id: string }) {
         </button>
       )}
 
-      <Sectiune titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} doarNecontactati={doarNecontactati} />
+      <Sectiune titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} doarNecontactati={doarNecontactati} carduri={carduri} />
       <Sectiune titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} />
 
       <h2 class="day">Spălătorie</h2>

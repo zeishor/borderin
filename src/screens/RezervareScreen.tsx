@@ -51,7 +51,7 @@ export function RezervareScreen({ id }: { id: string }) {
         <Field label="Cod zbor">
           <input {...text('zbor')} />
         </Field>
-        <Field label="Zbor de la / către">
+        <Field label={r.directie === 'dus' ? 'Zbor spre' : 'Zbor de la / către'}>
           <input {...text('orasZbor')} />
         </Field>
       </div>

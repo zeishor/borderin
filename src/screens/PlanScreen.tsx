@@ -4,12 +4,11 @@ import { Field, Screen } from '../ui';
 import { fmtData } from '../format';
 import { incarcaLocalitati } from '../localitati';
 import { linkNavigatie } from '../nav';
-import { IN_UNGARIA, oreZbor } from '../ore';
-import { norm } from '../preturi';
 import { waDigits, waLink } from '../phone';
+import { orarCursa } from '../orarcursa';
 import { planifica } from '../planifica';
 import {
-  AEROPORT, GRANITA, START, calculeazaOrar, cheiePereche, durata, inMinute, linkRuta, opririDinRezervari, oraDin,
+  AEROPORT, GRANITA, START, cheiePereche, durata, linkRuta, opririDinRezervari, oraDin,
 } from '../ruta';
 import type { PlanPreluare } from '../types';
 
@@ -39,16 +38,7 @@ export function PlanScreen({ id }: { id: string }) {
     }
   }
 
-  // Zborul cel mai devreme, în ora României.
-  const zboruri = oreZbor(ale);
-  const fus = IN_UNGARIA.test(norm(cursa.destinatie)) ? setari.diferentaFusOre * 60 : 0;
-  const zbor = zboruri.length ? Math.min(...zboruri) + fus : undefined;
-  const tinta = zbor === undefined ? undefined : zbor - setari.oreInainteZbor * 60;
-  // Fără oră scrisă, ieșirea se alege ca să ajungi la aeroport la timp.
-  const iesireCalculata =
-    plan && tinta !== undefined ? Math.floor((tinta - durata(plan, GRANITA, AEROPORT)) / 5) * 5 : undefined;
-  const iesire = plan?.iesire ? inMinute(plan.iesire) : iesireCalculata;
-  const orar = plan && iesire !== undefined ? calculeazaOrar(plan, iesire, setari.minutePreluare, setari.minuteGranita) : undefined;
+  const { zbor, zborScris, fus, tinta, orar } = orarCursa(cursa, ale, setari);
 
   function muta(i: number, pas: number) {
     const opriri = [...plan!.opriri];
@@ -107,15 +97,13 @@ export function PlanScreen({ id }: { id: string }) {
       {plan && (
         <>
           {plan.estimat && <p class="aviz">Durate estimate din linie dreaptă. Verifică-le înainte să le anunți.</p>}
-          <Field label="Ies din țară la">
-            <input type="time" value={plan.iesire ?? ''} onInput={(e) => setPlan({ ...plan, iesire: e.currentTarget.value || undefined })} />
-          </Field>
-          {!plan.iesire && iesire !== undefined && (
-            <p class="muted">
-              Calculată din zbor: ieșire la {oraDin(iesire)}, ca să ajungi cu {setari.oreInainteZbor} h înainte.
-            </p>
+          {zbor !== undefined && !zborScris && <p class="muted">Primul zbor: {oraDin(zbor - fus)}. Orele de mai jos se calculează înapoi de la el.</p>}
+          {(zbor === undefined || zborScris) && (
+            <Field label="Ora primului zbor">
+              <input type="time" value={plan.zbor ?? ''} onInput={(e) => setPlan({ ...plan, zbor: e.currentTarget.value || undefined })} />
+            </Field>
           )}
-          {iesire === undefined && <p class="muted">Nicio oră de zbor în rezervări. Scrie la ce oră vrei să ieși din țară.</p>}
+          {zbor === undefined && <p class="muted">Nicio oră de zbor în rezervări. Scrie ora primului zbor ca să calculez orele de preluare.</p>}
 
           {orar && (
             <div class="total">

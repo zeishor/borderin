@@ -92,7 +92,7 @@ export async function planifica(
     opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!),
     durate,
     corectii,
-    iesire: vechi?.iesire,
+    zbor: vechi?.zbor,
     estimat: !serviciu,
     sursa: serviciu?.nume,
     startAprox: start.aprox,

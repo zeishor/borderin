@@ -3,8 +3,6 @@ import type { Rezervare, Setari } from './types';
 
 type SetariOre = Pick<Setari, 'oreInainteZbor' | 'drumDusOre' | 'diferentaFusOre'>;
 
-/** „dec 10 20", „decolare": ora scrisă e a zborului, chiar fără cod. */
-const DECOLARE = /\bdec(olare)?\b\.?\s*(\d|$)/i;
 export const IN_UNGARIA = /budapest|ungaria|hungary|debrecen|szeged|pecs|gyor|miskolc/;
 
 function minute(hhmm: string): number {
@@ -16,18 +14,16 @@ function hhmm(min: number): string {
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 }
 
-/** Orele de decolare (minute) din rezervările de dus. */
+/** Orele de decolare (minute) din rezervările de dus: ora din mesajele de dus e mereu a zborului. */
 export function oreZbor(rezervari: Rezervare[]): number[] {
-  return rezervari
-    .filter((r) => r.directie === 'dus' && r.ora && (r.zbor || r.orasZbor || DECOLARE.test(r.textOriginal ?? '')))
-    .map((r) => minute(r.ora!));
+  return rezervari.filter((r) => r.directie === 'dus' && r.ora).map((r) => minute(r.ora!));
 }
 
 /**
  * Ore propuse din rezervări, când dispecerul nu le-a scris:
  * - plecare din Timișoara = cel mai devreme zbor (la dus) + diferența de fus (Ungaria) − orele dinainte de zbor − drumul, rotunjit în jos la 30 de minute;
  * - retur = cea mai târzie oră de preluare de la destinație (la retur).
- * Doar rezervările cu zbor își dau ora ca decolare; altfel „ora" poate fi o preluare și nu se atinge.
+ * La dus, ora din mesaj e mereu ora decolării; la retur, ora e a preluării.
  */
 export function oreSugerate(rezervari: Rezervare[], setari: SetariOre, destinatie = ''): { plecare?: string; retur?: string } {
   const zboruri = oreZbor(rezervari);

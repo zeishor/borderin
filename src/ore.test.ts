@@ -20,8 +20,11 @@ describe('oreSugerate', () => {
     ];
     expect(oreSugerate(r, setari, 'Arad').plecare).toBe('09:30');
   });
-  it('fără zbor, ora nu e decolare: nu propune plecarea', () => {
-    expect(oreSugerate([rezervareNoua('c', { directie: 'dus', ora: '12:00' })], setari).plecare).toBeUndefined();
+  it('ora de la dus e mereu decolare, chiar fără cod de zbor', () => {
+    expect(oreSugerate([rezervareNoua('c', { directie: 'dus', ora: '12:00' })], setari).plecare).toBeDefined();
+  });
+  it('ora de la retur nu e decolare: nu propune plecarea', () => {
+    expect(oreSugerate([rezervareNoua('c', { directie: 'retur', ora: '12:00' })], setari).plecare).toBeUndefined();
   });
   it('returul: cea mai târzie preluare', () => {
     const r = [

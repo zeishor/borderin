@@ -361,3 +361,22 @@ button.wa, .actiuni button.wa {
 .mesaj-editor { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 10px; }
 .variabile { display: flex; flex-wrap: wrap; gap: 6px; }
 .variabile .chip { cursor: pointer; }
+
+/* Traseul de preluare: numărul de ordine în fundal și culoarea după stare */
+.rez { position: relative; }
+.rez > :not(.rez-nr):not(dialog) { position: relative; z-index: 1; }
+.rez-nr {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 0; pointer-events: none;
+  font-size: 9rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; opacity: .16; color: var(--stare, var(--accent));
+}
+.rez.preluare { --stare: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.rez.preluare.preluat { --stare: var(--ok); background: color-mix(in srgb, var(--ok) 20%, var(--surface)); }
+.rez.preluare.intarziat { --stare: #d4a900; background: color-mix(in srgb, #f2c200 28%, var(--surface)); }
+.rez.preluare.foarte-intarziat { --stare: #e07b00; background: color-mix(in srgb, #f08a00 30%, var(--surface)); }
+.rez.preluare.critic { --stare: #d92d20; background: color-mix(in srgb, #e5342a 30%, var(--surface)); }
+.rez.preluare.urmeaza.urmator { animation: palpaie 1.6s ease-in-out infinite; }
+@keyframes palpaie {
+  0%, 100% { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+  50% { background: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
+}
+@media (prefers-reduced-motion: reduce) { .rez.preluare.urmeaza.urmator { animation: none; } }

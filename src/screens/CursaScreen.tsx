@@ -2,6 +2,9 @@ import { useState } from 'preact/hooks';
 import { go } from '../router';
 import { deleteCheltuiala, deleteCursa, newId, saveBilet, saveCheltuiala, saveCursa, saveRezervare, useStore } from '../store';
 import { arePlataIncasata, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
+import { Contact } from '../contactbuton';
+import { ButonLipeste } from '../lipeste';
+import { necontactati } from '../contact';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
 import { IN_UNGARIA, oreSugerate } from '../ore';
@@ -20,15 +23,17 @@ import { inRon } from '../curs';
 import { statusLocala } from '../locale';
 import type { MonedaBilet, Rezervare } from '../types';
 
-function Sectiune(props: { titlu: string; lista: Rezervare[] }) {
+function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?: boolean }) {
   const sortate = [...props.lista].sort((a, b) => (a.ora ?? '').localeCompare(b.ora ?? ''));
+  const afisate = props.doarNecontactati ? necontactati(sortate) : sortate;
   return (
     <section>
       <h2 class="day sectiune">
         {props.titlu} ({totalPasageri(sortate)} pax)
       </h2>
       {sortate.length === 0 && <p class="muted">Nimic aici.</p>}
-      {sortate.map((r) => (
+      {sortate.length > 0 && afisate.length === 0 && <p class="muted">Toți au fost contactați.</p>}
+      {afisate.map((r) => (
         <div key={r.id} class="rez">
           <button class="rez-top" onClick={() => go(`/rezervare/${r.id}`)}>
             <span class="rez-head">
@@ -69,6 +74,7 @@ function Sectiune(props: { titlu: string; lista: Rezervare[] }) {
             </div>
           )}
           <NavButoane preluare={r.preluare} lasare={r.lasare} />
+          <Contact r={r} />
           <Incasare r={r} />
         </div>
       ))}
@@ -83,6 +89,7 @@ export function CursaScreen({ id }: { id: string }) {
   const [sumaNoua, setSumaNoua] = useState('');
   const [monedaNoua, setMonedaNoua] = useState<MonedaBilet>('RON');
   const [fotoNoua, setFotoNoua] = useState<File>();
+  const [doarNecontactati, setDoarNecontactati] = useState(false);
   const { element, calculeaza } = useCerePret();
   const cursa = curse.find((c) => c.id === id);
   if (!cursa) return <Screen title="Cursă" backTo="/"><p class="empty">Cursa nu există.</p></Screen>;
@@ -244,14 +251,30 @@ export function CursaScreen({ id }: { id: string }) {
         </div>
       )}
 
+      {ale.length > 0 && (
+        <>
+          <div class="total">
+            <span>Contactați</span>
+            <strong>
+              {ale.length - necontactati(ale).length} din {ale.length}
+            </strong>
+          </div>
+          {necontactati(ale).length > 0 && (
+            <button onClick={() => setDoarNecontactati(!doarNecontactati)}>
+              {doarNecontactati ? 'Arată toți pasagerii' : `Arată doar necontactații (${necontactati(ale).length})`}
+            </button>
+          )}
+        </>
+      )}
+
       {dus.some((r) => r.preluare) && IN_UNGARIA.test(norm(cursa.destinatie)) && (
         <button class="primary" onClick={() => go(`/plan/${id}`)}>
           🗺 Plan de preluare
         </button>
       )}
 
-      <Sectiune titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} />
-      <Sectiune titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} />
+      <Sectiune titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} doarNecontactati={doarNecontactati} />
+      <Sectiune titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} />
 
       <h2 class="day">Spălătorie</h2>
       <div class="row">
@@ -429,6 +452,7 @@ export function CursaScreen({ id }: { id: string }) {
         </div>
       )}
 
+      <ButonLipeste onText={setAdauga} />
       <Field label="Adaugă mesaje în cursă">
         <textarea
           rows={5}

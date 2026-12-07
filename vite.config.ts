@@ -31,6 +31,8 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#053768',
         theme_color: '#053768',
+        // „Distribuie" din WhatsApp către Borderin: textul ajunge în ecranul „Cursă nouă".
+        share_target: { action: '/borderin/', method: 'GET', params: { title: 'title', text: 'text' } },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

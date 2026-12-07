@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'preact/hooks';
 import { go } from '../router';
-import { getState, newId, saveCursa, saveRezervare } from '../store';
-import { azi } from '../format';
+import { getState, newId, saveCursa, saveRezervare, useStore } from '../store';
+import { consumaTextPartajat } from '../partajat';
+import { ButonLipeste } from '../lipeste';
+import { azi, fmtData } from '../format';
 import { parseMesaje } from '../parser';
 import { aplicaPeCursa, rezervareDinExtras } from '../importa';
 import { Field, Screen } from '../ui';
 import { useCerePret } from '../cerepret';
-import { aplicaPret, opririCursa } from '../preturi';
+import { aplicaPret, norm, opririCursa, SURSA_MANUALA } from '../preturi';
 
 export function CursaNoua() {
-  const [text, setText] = useState('');
+  const { curse, rezervari: toate, setari } = useStore();
+  const [text, setText] = useState(() => consumaTextPartajat() ?? '');
   const [dataManual, setDataManual] = useState<string>();
   const [destinatieManuala, setDestinatieManuala] = useState<string>();
   const { element, calculeaza } = useCerePret();
@@ -29,8 +32,28 @@ export function CursaNoua() {
     go(`/cursa/${id}`);
   }
 
+  // Mesaje noi pentru aceeași zi și destinație intră de obicei în cursa care există deja.
+  const existenta = curse.find((c) => c.data === data && norm(c.destinatie) === norm(destinatie));
+
+  async function adaugaLaExistenta() {
+    const c = existenta!;
+    const ale = toate.filter((r) => r.cursaId === c.id);
+    // Același mesaj trimis a doua oară nu se adaugă din nou.
+    const noi = rezultat.rezervari
+      .filter((e) => !ale.some((x) => x.textOriginal && x.textOriginal === e.textOriginal))
+      .map((e) => rezervareDinExtras(c.id, e));
+    for (const r of noi) await saveRezervare(r);
+    let actualizata = aplicaPeCursa(c, rezultat, [...ale, ...noi], setari);
+    if (actualizata.sumaSursa !== SURSA_MANUALA) {
+      actualizata = aplicaPret(actualizata, await calculeaza(opririCursa(actualizata, [...ale, ...noi])));
+    }
+    await saveCursa(actualizata);
+    go(`/cursa/${c.id}`);
+  }
+
   return (
     <Screen title="Cursă nouă" backTo="/">
+      <ButonLipeste onText={setText} />
       <Field label="Lipește mesajele (unul sau mai multe)">
         <textarea
           rows={10}
@@ -60,8 +83,13 @@ export function CursaNoua() {
           <option value="Arad" />
         </datalist>
       </Field>
-      <button class="primary" onClick={creeaza} disabled={!data}>
-        Creează cursa
+      {existenta && rezultat.rezervari.length > 0 && (
+        <button class="primary" onClick={adaugaLaExistenta}>
+          Adaugă la cursa existentă ({fmtData(existenta.data)}, {existenta.destinatie})
+        </button>
+      )}
+      <button class={existenta && rezultat.rezervari.length > 0 ? '' : 'primary'} onClick={creeaza} disabled={!data}>
+        Creează cursă nouă
       </button>
       {element}
     </Screen>

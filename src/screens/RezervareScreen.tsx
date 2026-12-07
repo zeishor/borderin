@@ -1,6 +1,7 @@
 import { back } from '../router';
 import { deleteRezervare, saveRezervare, useStore } from '../store';
 import { waLink } from '../phone';
+import { Contact } from '../contactbuton';
 import { Incasare } from '../incasare';
 import { Field, Screen } from '../ui';
 import { linkZbor } from '../zbor';
@@ -69,7 +70,7 @@ export function RezervareScreen({ id }: { id: string }) {
           <input placeholder="Număr" value={t.numar} onInput={(e) => setTel(i, { numar: e.currentTarget.value })} />
           <input placeholder="Etichetă" value={t.eticheta ?? ''} onInput={(e) => setTel(i, { eticheta: e.currentTarget.value || undefined })} />
           {t.numar.trim() && (
-            <a class="wa" href={waLink(t.numar)} target="_blank" rel="noopener">
+            <a class="wa" href={waLink(t.numar)} target="_blank" rel="noopener" onClick={() => set({ contactat: { la: Date.now(), canal: 'whatsapp' } })}>
               WhatsApp
             </a>
           )}
@@ -87,6 +88,8 @@ export function RezervareScreen({ id }: { id: string }) {
         <input {...text('lasare')} />
       </Field>
       <NavButoane preluare={r.preluare} lasare={r.lasare} />
+      <h2 class="day">Contact</h2>
+      <Contact r={r} />
       <Field label="Observații">
         <textarea rows={3} {...text('observatii')} />
       </Field>

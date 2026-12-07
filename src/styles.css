@@ -167,6 +167,10 @@ h2.day.separator { margin-top: 28px; }
 .pill { display: inline-flex; padding: 4px 12px; border-radius: 999px; font-size: .82rem; font-weight: 700; }
 .pill.de-incasat { background: var(--warn-soft); color: var(--warn); }
 .pill.incasat, .pill.achitat { background: var(--ok-soft); color: var(--ok); }
+.amintire { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
+.amintire .grow { flex: 1 1 200px; }
+.amintire button { min-height: 40px; border-radius: 999px; padding: 6px 14px; }
+.pill.necontactat, .chip.necontactat { background: var(--warn-soft); color: var(--warn); font-weight: 700; }
 
 /* Rezervare */
 .rez { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); margin-bottom: 12px; overflow: hidden; }

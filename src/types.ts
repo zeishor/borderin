@@ -40,6 +40,12 @@ export interface Plata {
   extra?: ExtraPlata[];
 }
 
+/** Ultima contactare a pasagerului. WhatsApp = ai deschis conversația din aplicație. */
+export interface Contact {
+  la: number;
+  canal: 'whatsapp' | 'telefon' | 'manual';
+}
+
 export interface Rezervare {
   id: string;
   cursaId: string;
@@ -62,6 +68,7 @@ export interface Rezervare {
   eticheta?: string;
   plata: Plata;
   textOriginal?: string;
+  contactat?: Contact;
 }
 
 export interface Masina {
@@ -178,6 +185,10 @@ export interface Setari {
   cursuri: Cursuri;
   /** Cât ceri în lei pentru 1 € când mesajul are prețul doar în euro. 0 = fără variantă în lei. */
   leiPeEuroClient: number;
+  /** Mesajul către pasager din „Scrie". Se completează {nume}, {data}, {adresa}, {ora}. */
+  mesajSalut: string;
+  /** Mesajul din „Am ajuns". */
+  mesajAjuns: string;
   /** Salariul de bază lunar, în lei. Nu se decontează, doar se afișează în rezumatul lunii. */
   salariuBazaRon: number;
   /** Câte curse locale pe lună sunt incluse în salariu și nu se decontează (primele din lună, după dată). */

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { MESAJ_AJUNS, MESAJ_SALUT } from './contact';
 import { getAll, put, remove } from './db';
 import type { Bilet, Cheltuiala, Cursa, Decont, Localitate, Masina, Rezervare, Setari } from './types';
 
@@ -14,7 +15,7 @@ interface State {
 }
 
 const SETARI_ID = 'setari';
-const SETARI_IMPLICITE: Setari = { pragExtraOre: 16, drumInapoiOre: 4.5, oreInainteZbor: 2, drumDusOre: 3, diferentaFusOre: 1, spalatorieMicaRon: 0, spalatorieMareRon: 0, cursuri: {}, leiPeEuroClient: 5.5, salariuBazaRon: 0, curseLocaleInclusePeLuna: 0, adresaPornire: '', punctGranita: 'Nadlac', minutePreluare: 5, minuteGranita: 20, orsCheie: '' };
+const SETARI_IMPLICITE: Setari = { pragExtraOre: 16, drumInapoiOre: 4.5, oreInainteZbor: 2, drumDusOre: 3, diferentaFusOre: 1, spalatorieMicaRon: 0, spalatorieMareRon: 0, cursuri: {}, leiPeEuroClient: 5.5, mesajSalut: MESAJ_SALUT, mesajAjuns: MESAJ_AJUNS, salariuBazaRon: 0, curseLocaleInclusePeLuna: 0, adresaPornire: '', punctGranita: 'Nadlac', minutePreluare: 5, minuteGranita: 20, orsCheie: '' };
 
 let state: State = { curse: [], rezervari: [], masini: [], setari: SETARI_IMPLICITE, bilete: [], deconturi: [], localitati: [], cheltuieli: [] };
 const listeners = new Set<() => void>();

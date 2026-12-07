@@ -78,3 +78,82 @@ export async function importa(f: Fisier): Promise<number> {
   await initStore();
   return n;
 }
+
+const CHEIE_BACKUP = 'borderin.ultimulBackup';
+const CHEIE_AMANAT = 'borderin.backupAmanat';
+const ZI = 24 * 60 * 60 * 1000;
+const PRAG_ZILE = 7;
+
+function citesteNumar(cheie: string): number | undefined {
+  try {
+    const n = Number(localStorage.getItem(cheie));
+    return n > 0 ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function scrieNumar(cheie: string, valoare: number): void {
+  try {
+    localStorage.setItem(cheie, String(valoare));
+  } catch {
+    /* fără localStorage, doar nu se mai ține minte */
+  }
+}
+
+/** Trebuie amintit backup-ul? Întoarce de câte zile n-ai mai făcut unul (`null` = niciodată), sau `undefined` dacă nu trebuie. */
+export function amintireBackup(p: { areDate: boolean; ultim?: number; amanat?: number; acum: number }): { zile: number | null } | undefined {
+  if (!p.areDate) return undefined;
+  if (p.amanat !== undefined && p.amanat > p.acum) return undefined;
+  if (p.ultim === undefined) return { zile: null };
+  const zile = Math.floor((p.acum - p.ultim) / ZI);
+  return zile >= PRAG_ZILE ? { zile } : undefined;
+}
+
+export function trebuieBackup(areDate: boolean, acum = Date.now()) {
+  return amintireBackup({ areDate, ultim: citesteNumar(CHEIE_BACKUP), amanat: citesteNumar(CHEIE_AMANAT), acum });
+}
+
+/** „Mai târziu": nu mai amintește o zi. */
+export function amanaBackup(acum = Date.now()): void {
+  scrieNumar(CHEIE_AMANAT, acum + ZI);
+}
+
+function descarca(fisier: File): void {
+  const url = URL.createObjectURL(fisier);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fisier.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+async function fisierBackup(): Promise<File> {
+  return new File([await exporta()], numeFisierBackup(), { type: 'application/json' });
+}
+
+/** Descarcă backup-ul în telefon și ține minte când. */
+export async function descarcaBackup(): Promise<void> {
+  descarca(await fisierBackup());
+  scrieNumar(CHEIE_BACKUP, Date.now());
+}
+
+/**
+ * Trimite backup-ul prin meniul „Distribuie" al telefonului (Drive, email, WhatsApp către tine), ca să nu rămână doar în telefon.
+ * Dacă telefonul nu poate, îl descarcă. Întoarce `false` dacă ai închis meniul fără să alegi nimic.
+ */
+export async function trimiteBackup(): Promise<boolean> {
+  const fisier = await fisierBackup();
+  if (navigator.canShare?.({ files: [fisier] })) {
+    try {
+      await navigator.share({ files: [fisier], title: 'Backup Borderin' });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return false;
+      descarca(fisier);
+    }
+  } else {
+    descarca(fisier);
+  }
+  scrieNumar(CHEIE_BACKUP, Date.now());
+  return true;
+}

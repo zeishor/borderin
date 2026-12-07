@@ -6,8 +6,9 @@ import { MasiniManager } from './MasiniManager';
 import { Field, Screen } from '../ui';
 import { salveazaTema, TEME, temaAleasa, type Tema } from '../tema';
 import { NAVIGATII, navigatieAleasa, salveazaNavigatie, type Navigatie } from '../nav';
-import { citesteBackup, exporta, importa, numeFisierBackup } from '../backup';
+import { citesteBackup, descarcaBackup as descarca, importa, trimiteBackup } from '../backup';
 import { salveazaTracker, TRACKERE, trackerAles, type Tracker } from '../zbor';
+import { MESAJ_AJUNS, MESAJ_SALUT } from '../contact';
 
 export function SetariScreen() {
   const { masini, setari } = useStore();
@@ -21,13 +22,12 @@ export function SetariScreen() {
   const [mesajBackup, setMesajBackup] = useState('');
 
   async function descarcaBackup() {
-    const url = URL.createObjectURL(await exporta());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = numeFisierBackup();
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    await descarca();
     setMesajBackup('Backup descărcat.');
+  }
+
+  async function trimite() {
+    if (await trimiteBackup()) setMesajBackup('Backup trimis.');
   }
 
   async function incarcaBackup(e: Event) {
@@ -67,10 +67,21 @@ export function SetariScreen() {
       {preturiDeschis && <PreturiManager onClose={() => setPreturiDeschis(false)} />}
       {cursDeschis && <CursManager onClose={() => setCursDeschis(false)} />}
 
+      <h2 class="day">Mesaje către pasageri</h2>
+      <p class="muted">Butoanele „Scrie” și „Am ajuns” de pe rezervări deschid WhatsApp cu aceste mesaje. Poți folosi {'{nume}'}, {'{data}'}, {'{adresa}'}, {'{ora}'}.</p>
+      <Field label="Mesaj „Scrie” (preluare)">
+        <textarea rows={3} value={setari.mesajSalut} onChange={(e) => saveSetari({ ...setari, mesajSalut: e.currentTarget.value })} />
+      </Field>
+      <Field label="Mesaj „Am ajuns”">
+        <textarea rows={2} value={setari.mesajAjuns} onChange={(e) => saveSetari({ ...setari, mesajAjuns: e.currentTarget.value })} />
+      </Field>
+      <button onClick={() => saveSetari({ ...setari, mesajSalut: MESAJ_SALUT, mesajAjuns: MESAJ_AJUNS })}>Mesajele implicite</button>
+
       <h2 class="day">Backup date</h2>
       <p class="muted">Datele stau doar în telefon. Descarcă din când în când un backup și păstrează-l în altă parte.</p>
       <div class="row">
         <button onClick={descarcaBackup}>Descarcă backup</button>
+        <button onClick={trimite}>Trimite backup</button>
         <label class="btn">
           Importă backup
           <input type="file" accept="application/json,.json" hidden onChange={incarcaBackup} />

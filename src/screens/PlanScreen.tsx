@@ -1,12 +1,12 @@
 import { useState } from 'preact/hooks';
-import { saveCursa, useStore } from '../store';
+import { saveCursa, saveRezervare, useStore } from '../store';
 import { Field, Screen } from '../ui';
 import { fmtData } from '../format';
 import { incarcaLocalitati } from '../localitati';
 import { linkNavigatie } from '../nav';
 import { IN_UNGARIA, oreZbor } from '../ore';
 import { norm } from '../preturi';
-import { waLink } from '../phone';
+import { waDigits, waLink } from '../phone';
 import { planifica } from '../planifica';
 import {
   AEROPORT, GRANITA, START, calculeazaOrar, cheiePereche, durata, inMinute, linkRuta, opririDinRezervari, oraDin,
@@ -82,6 +82,14 @@ export function PlanScreen({ id }: { id: string }) {
     );
   }
 
+  /** Pasagerii anunțați de pe această oprire se marchează ca „contactați". */
+  const marcheazaContactat = (telefon: string) => {
+    for (const r of ale) {
+      if (r.telefoane.some((t) => waDigits(t.numar) === waDigits(telefon))) {
+        saveRezervare({ ...r, contactat: { la: Date.now(), canal: 'whatsapp' } });
+      }
+    }
+  };
   const mesaj = (ora: number, adresa: string) =>
     `Bună ziua! Sunt șoferul dumneavoastră. Data cursei: ${fmtData(cursa.data)}. Vă preiau la ora ${oraDin(ora)} de la ${adresa}. Mulțumesc!`;
   const start = setari.adresaPornire || 'Timisoara';
@@ -153,7 +161,7 @@ export function PlanScreen({ id }: { id: string }) {
                   )}
                   <div class="actiuni">
                     {o.telefon && ora !== undefined && (
-                      <a class="wa" href={`${waLink(o.telefon)}?text=${encodeURIComponent(mesaj(ora, o.adresa))}`} target="_blank" rel="noopener">
+                      <a class="wa" href={`${waLink(o.telefon)}?text=${encodeURIComponent(mesaj(ora, o.adresa))}`} target="_blank" rel="noopener" onClick={() => marcheazaContactat(o.telefon!)}>
                         💬 Anunță ora
                       </a>
                     )}

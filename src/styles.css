@@ -345,3 +345,19 @@ button.link {
 .bon-rezultat.luat { background: var(--ok-soft); color: var(--ok); }
 .alege-curse { width: 100%; text-align: left; }
 .alege-text { color: var(--accent); font-weight: 600; }
+
+/* Mesaje către pasageri */
+button.wa, .actiuni button.wa {
+  display: inline-flex; align-items: center; min-height: 38px; padding: 6px 14px;
+  background: var(--accent-soft); border-color: transparent; border-radius: 999px; font-size: .9rem;
+  color: var(--accent); font-weight: 600;
+}
+.mesaje-alege { display: flex; flex-direction: column; gap: 8px; }
+.mesaj-optiune {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; text-decoration: none; color: inherit;
+  border: 1px solid var(--border, #8884); border-radius: 12px;
+}
+.mesaj-optiune strong { color: var(--accent); }
+.mesaj-editor { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 10px; }
+.variabile { display: flex; flex-wrap: wrap; gap: 6px; }
+.variabile .chip { cursor: pointer; }

@@ -1,22 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { MESAJ_AJUNS, MESAJ_SALUT, necontactati, textContact, umple } from './contact';
+import { MESAJE_IMPLICITE, mesajeDin, necontactati, textContact, umple, valori } from './contact';
 import type { Cursa, Rezervare } from './types';
 
 const rez = (patch: Partial<Rezervare> = {}) =>
-  ({ id: 'r', cursaId: 'c', nume: 'Ana Pop', telefoane: [], preluare: 'Arad, Str. Test 1', ora: '16:25', ...patch }) as Rezervare;
+  ({ id: 'r', cursaId: 'c', nume: 'Ana Pop', telefoane: [], plata: { stare: 'de_incasat', moneda: 'EUR' }, pasageri: 1, preluare: 'Arad, Str. Test 1', ora: '16:25', ...patch }) as Rezervare;
 const cursa = { id: 'c', data: '2026-11-29' } as Cursa;
 
+const text = (id: string) => MESAJE_IMPLICITE.find((m) => m.id === id)!.text;
+
 describe('mesaje către pasageri', () => {
-  it('completează adresa și data', () => {
-    const t = umple(MESAJ_SALUT, rez(), cursa);
+  it('completează preluarea și data', () => {
+    const t = umple(text('salut'), rez(), cursa);
     expect(t).toContain('Arad, Str. Test 1');
     expect(t).toContain('29 noiembrie');
     expect(t).not.toContain('{');
-    expect(umple(MESAJ_AJUNS, rez(), cursa)).toBe('Am ajuns la Arad, Str. Test 1. Vă aștept.');
+    expect(umple(text('ajuns'), rez(), cursa)).toBe('Am ajuns la Arad, Str. Test 1. Vă aștept.');
   });
-  it('nume și oră, dacă șablonul le cere; fără adresă rămâne gol', () => {
-    expect(umple('{nume} la {ora}', rez(), cursa)).toBe('Ana Pop la 16:25');
-    expect(umple('La {adresa}.', rez({ preluare: undefined }), cursa)).toBe('La .');
+  it('toate variabilele din rezervare și cursă', () => {
+    const r = rez({ lasare: 'Aeroport', zbor: 'FR5249', pasageri: 2 });
+    const c = { ...cursa, destinatie: 'Budapesta' } as Cursa;
+    expect(umple('{nume}|{prenume}|{ora}|{lasare}|{destinatie}|{zbor}|{pasageri}', r, c)).toBe('Ana Pop|Ana|16:25|Aeroport|Budapesta|FR5249|2');
+  });
+  it('ce lipsește rămâne gol; variabilă necunoscută rămâne cum e; {adresa} merge ca {preluare}', () => {
+    expect(umple('La {preluare}.', rez({ preluare: undefined }), cursa)).toBe('La .');
+    expect(umple('{altceva} {adresa}', rez(), cursa)).toBe('{altceva} Arad, Str. Test 1');
+    expect(valori(rez({ plata: { stare: 'achitat', moneda: 'EUR' } as Rezervare['plata'] }), cursa).suma).toBe('');
+  });
+  it('mesajele vechi (salut + am ajuns) se păstrează; fără nimic, cele implicite', () => {
+    expect(mesajeDin({ mesajSalut: 'Salut {nume}', mesajAjuns: 'Gata' }).map((m) => m.text)).toEqual(['Salut {nume}', 'Gata']);
+    expect(mesajeDin(undefined)).toBe(MESAJE_IMPLICITE);
+    expect(mesajeDin({ mesaje: [] })).toEqual([]);
   });
 });
 

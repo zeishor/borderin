@@ -104,3 +104,21 @@ describe('ordine și orar', () => {
     expect(oraDin(-30)).toBe('23:30 (ziua dinainte)');
   });
 });
+
+import { ordiniAlternative } from './ruta';
+import type { PlanPreluare as PlanP } from './types';
+
+describe('ordini alternative', () => {
+  const p = (durate: Record<string, number>, ordine: string[]) =>
+    ({ opriri: ordine.map((cheie) => ({ cheie })), durate, corectii: {} }) as unknown as PlanP;
+  // acasă la periferie (P), centrul (C), ieșirea spre Arad prin periferie
+  const d = { 'start>p': 8, 'start>c': 12, 'p>c': 15, 'c>p': 14, 'p>granita': 55, 'c>granita': 70 };
+  it('sortează ordinile după timpul total și o păstrează pe cea curentă', () => {
+    const r = ordiniAlternative(p(d, ['p', 'c']));
+    expect(r.map((x) => [x.ordine.join(''), x.total])).toEqual([['cp', 12 + 14 + 55], ['pc', 8 + 15 + 70]]);
+  });
+  it('fără sau cu prea multe opriri nu propune nimic', () => {
+    expect(ordiniAlternative(p({}, ['a']))).toEqual([]);
+    expect(ordiniAlternative(p({}, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']))).toEqual([]);
+  });
+});

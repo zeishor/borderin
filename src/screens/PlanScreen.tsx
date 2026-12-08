@@ -7,9 +7,9 @@ import { linkNavigatie } from '../nav';
 import { waDigits, waLink } from '../phone';
 import { ButonCircuit } from '../navcircuit';
 import { orarCursa } from '../orarcursa';
-import { planifica } from '../planifica';
+import { planifica, reaplica } from '../planifica';
 import {
-  AEROPORT, GRANITA, START, cheiePereche, durata, opririDinRezervari, oraDin,
+  AEROPORT, GRANITA, START, cheiePereche, durata, opririDinRezervari, oraDin, ordiniAlternative,
 } from '../ruta';
 import type { PlanPreluare } from '../types';
 
@@ -40,11 +40,27 @@ export function PlanScreen({ id }: { id: string }) {
   }
 
   const { zbor, zborScris, fus, tinta, orar } = orarCursa(cursa, ale, setari);
+  const alternative = plan ? ordiniAlternative(plan) : [];
 
-  function muta(i: number, pas: number) {
+  /** Mută o oprire și recalculează duratele (trafic prezis, meteo) pentru noua ordine, fără s-o schimbe. */
+  async function muta(i: number, pas: number) {
     const opriri = [...plan!.opriri];
     [opriri[i], opriri[i + pas]] = [opriri[i + pas], opriri[i]];
-    setPlan({ ...plan!, opriri });
+    await seteazaOrdine(opriri);
+  }
+
+  async function seteazaOrdine(opriri: PlanPreluare['opriri']) {
+    const nou = { ...plan!, opriri };
+    await setPlan(nou);
+    setLucreaza(true);
+    setEroare('');
+    try {
+      await setPlan(await reaplica(nou, ale, setari, await incarcaLocalitati(), cursa!));
+    } catch (e) {
+      setEroare(`Ordinea e păstrată, dar nu am putut recalcula duratele: ${e instanceof Error ? e.message : 'eroare necunoscută'}`);
+    } finally {
+      setLucreaza(false);
+    }
   }
 
   /** Durata unui drum, cu posibilitatea de a o corecta. Funcție, nu componentă: câmpul nu se recreează. */
@@ -152,10 +168,10 @@ export function PlanScreen({ id }: { id: string }) {
                     <span class="grow">
                       {o.nume.join(', ') || 'Fără nume'} · {o.pasageri} pax
                     </span>
-                    <button aria-label="Mută mai devreme" disabled={i === 0} onClick={() => muta(i, -1)}>
+                    <button aria-label="Mută mai devreme" disabled={lucreaza || i === 0} onClick={() => muta(i, -1)}>
                       ↑
                     </button>
-                    <button aria-label="Mută mai târziu" disabled={i === plan.opriri.length - 1} onClick={() => muta(i, 1)}>
+                    <button aria-label="Mută mai târziu" disabled={lucreaza || i === plan.opriri.length - 1} onClick={() => muta(i, 1)}>
                       ↓
                     </button>
                   </div>
@@ -203,6 +219,33 @@ export function PlanScreen({ id }: { id: string }) {
               Primul zbor: {oraDin(zbor - fus)}. {zbor >= orar.aeroport ? 'Ajungi' : 'Întârzii: ajungi'} cu{' '}
               {Math.round((Math.abs(zbor - orar.aeroport) / 60) * 10) / 10} h {zbor >= orar.aeroport ? 'înainte' : 'după decolare'}.
             </p>
+          )}
+
+          {alternative.length > 1 && (
+            <details>
+              <summary>Alte ordini posibile ({alternative.length})</summary>
+              <p class="muted">
+                Timpul total de condus de acasă până la graniță, cu duratele din plan. Dacă o ordine ți se pare mai bună decât cea aleasă, o poți folosi: duratele se recalculează pentru ea.
+              </p>
+              {alternative.map((alt) => {
+                const curenta = alt.ordine.join('|') === plan.opriri.map((o) => o.cheie).join('|');
+                const nume = (k: string) => (plan.opriri.find((o) => o.cheie === k)?.adresa ?? k).split(',')[0];
+                return (
+                  <div class="card" key={alt.ordine.join('|')}>
+                    <p>{alt.ordine.map(nume).join(' → ')}</p>
+                    <p class="muted">
+                      {alt.total} min{alt.total > alternative[0].total ? ` (+${alt.total - alternative[0].total} față de cea mai rapidă)` : ' (cea mai rapidă)'}
+                      {curenta ? ' · ordinea curentă' : ''}
+                    </p>
+                    {!curenta && (
+                      <button disabled={lucreaza} onClick={() => seteazaOrdine(alt.ordine.map((k) => plan.opriri.find((o) => o.cheie === k)!))}>
+                        Folosește această ordine
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </details>
           )}
 
           <ButonCircuit plan={plan} rezervari={ale} />

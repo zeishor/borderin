@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { uitaPrognozele } from './meteo';
-import { rafineaza } from './planifica';
+import { rafineaza, reaplica } from './planifica';
 import { AEROPORT, GRANITA, START, cheiePereche } from './ruta';
 import type { Cursa, PlanPreluare, Rezervare } from './types';
 
@@ -66,5 +66,35 @@ describe('durate prezise cu trafic și meteo', () => {
   it('fără zbor nu are ore: planul rămâne neschimbat', async () => {
     simuleaza({ temp: 0, precip: 0.3, cod: 51 });
     expect(await rafineaza(plan, coord, cursa, [], setari, { nume: 'tomtom', cheie: 'k' } as never)).toBe(plan);
+  });
+});
+
+describe('după mutarea unei opriri', () => {
+  const chei2 = [START, 'a', 'b', GRANITA, AEROPORT];
+  const baza: Record<string, number> = {};
+  chei2.forEach((x) => chei2.forEach((y) => x !== y && (baza[cheiePereche(x, y)] = 20)));
+  const opr = (cheie: string, lat: number) => ({ cheie, adresa: cheie.toUpperCase(), nume: [], pasageri: 1, punct: { lat, lon: 21 } });
+  // ordinea aleasă de șofer: b înaintea lui a; planul vechi are meteo pentru porțiunile vechi
+  const mutat = {
+    opriri: [opr('b', 46.1), opr('a', 46)],
+    durate: { ...baza, [cheiePereche(START, 'a')]: 99 },
+    baza,
+    meteo: { [cheiePereche(START, 'a')]: { factor: 0.3, motiv: 'vechi', normal: 30 } },
+    corectii: {},
+    estimat: false,
+    sursa: 'tomtom',
+    start: coord[START],
+    granita: coord[GRANITA],
+  } as unknown as PlanPreluare;
+
+  it('păstrează ordinea nouă și recalculează trafic și meteo pentru porțiunile ei', async () => {
+    simuleaza({ temp: 0, precip: 0.3, cod: 51 });
+    const r = await reaplica(mutat, rez, setari, [], { ...cursa, plan: mutat });
+    expect(r.opriri.map((o) => o.cheie)).toEqual(['b', 'a']);
+    const noi = [[START, 'b'], ['b', 'a'], ['a', GRANITA], [GRANITA, AEROPORT]].map(([x, y]) => cheiePereche(x, y));
+    expect(noi.map((k) => r.durate[k])).toEqual([39, 39, 39, 39]);
+    expect(Object.keys(r.meteo ?? {}).sort()).toEqual([...noi].sort());
+    // porțiunea veche nu mai e pe traseu: revine la durata obișnuită, nu rămâne cea veche
+    expect(r.durate[cheiePereche(START, 'a')]).toBe(20);
   });
 });

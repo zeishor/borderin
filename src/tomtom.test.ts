@@ -50,6 +50,20 @@ describe('cereri TomTom', () => {
     expect((await matrice(mari, 'k')).length).toBe(30);
     expect(cereri.length).toBe(5);
   });
+  it('matricea la o oră anume: trafic istoric cu departAt, pe bucăți de 100 de celule', async () => {
+    const cereri: any[] = [];
+    vi.stubGlobal('fetch', async (_u: string, init: { body: string }) => {
+      const corp = JSON.parse(init.body);
+      cereri.push(corp);
+      return { ok: true, status: 200, json: async () => ({ data: [] }) };
+    });
+    const pct = Array.from({ length: 12 }, (_, i) => ({ lat: 45 + i / 100, lon: 21 }));
+    await matrice(pct, 'k', { dateTime: '2030-01-15T08:00:00' });
+    expect(cereri[0].options).toMatchObject({ departAt: '2030-01-15T08:00:00', traffic: 'historical' });
+    expect(cereri.length).toBe(2); // 12 puncte: 8 rânduri (96 celule) + 4
+    await matrice(pct.slice(0, 3), 'k', 'acum');
+    expect(cereri[2].options).toMatchObject({ departAt: 'now', traffic: 'live' });
+  });
   it('cheie refuzată → mesaj clar', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: false, status: 403, json: async () => ({}) }));
     await expect(matrice([{ lat: 1, lon: 1 }, { lat: 2, lon: 2 }], 'k')).rejects.toThrow(/Cheia TomTom/);

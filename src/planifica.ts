@@ -79,18 +79,40 @@ export async function planifica(
 
   // Plecarea sau o preluare cu poziție nesigură.
   const nesigur = [start.aprox, ...opriri.map((o) => !!o.aprox), false, false];
-  const durate: Record<string, number> = {};
-  chei.forEach((a, i) =>
-    chei.forEach((b, j) => {
-      if (i === j) return;
-      const min = m?.[i][j] ?? estimeaza(puncte[i], puncte[j]);
-      // Între puncte nesigure serviciul poate spune „0 minute" (ambele în centrul localității): las o rezervă.
-      durate[cheiePereche(a, b)] = nesigur[i] || nesigur[j] ? Math.max(MINIM_NESIGUR, min) : min;
-    }),
-  );
+  const construiesteDurate = (matrita?: (number | null)[][]) => {
+    const d: Record<string, number> = {};
+    chei.forEach((a, i) =>
+      chei.forEach((b, j) => {
+        if (i === j) return;
+        const min = matrita?.[i][j] ?? estimeaza(puncte[i], puncte[j]);
+        // Între puncte nesigure serviciul poate spune „0 minute" (ambele în centrul localității): las o rezervă.
+        d[cheiePereche(a, b)] = nesigur[i] || nesigur[j] ? Math.max(MINIM_NESIGUR, min) : min;
+      }),
+    );
+    return d;
+  };
+  let durate = construiesteDurate(m);
   const corectii = vechi?.corectii ?? {};
-  const cost = (a: string, b: string) => corectii[cheiePereche(a, b)] ?? durate[cheiePereche(a, b)];
-  const ordine = ordineOptima(opriri.map((o) => o.cheie), cost);
+  const cheiOpriri = opriri.map((o) => o.cheie);
+  const alege = (d: Record<string, number>) => ordineOptima(cheiOpriri, (a, b) => corectii[cheiePereche(a, b)] ?? d[cheiePereche(a, b)]);
+  let ordine = alege(durate);
+
+  // Ordinea se alege cu traficul de la ora preluărilor (centrul e lent dimineața), nu cu media zilei.
+  if (serviciu?.nume === 'tomtom' && cursa && /^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) {
+    try {
+      const provizoriu: PlanPreluare = { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, corectii, zbor: vechi?.zbor, estimat: false };
+      const prima = orarCursa({ ...cursa, plan: provizoriu }, rezervari, setari).orar?.opriri[0]?.ora;
+      if (prima !== undefined) {
+        const [an, luna, zi] = cursa.data.split('-').map(Number);
+        const ms = new Date(an, luna - 1, zi, 0, Math.round(prima)).getTime();
+        const prezisa = await tomtom.matrice(puncte, serviciu.cheie, ms <= Date.now() ? 'acum' : { dateTime: localIso(ms) });
+        durate = construiesteDurate(prezisa);
+        ordine = alege(durate);
+      }
+    } catch {
+      /* rămâne ordinea după durata obișnuită */
+    }
+  }
 
   const plan: PlanPreluare = {
     opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!),
@@ -101,11 +123,29 @@ export async function planifica(
     sursa: serviciu?.nume,
     startAprox: start.aprox,
     startGasit: start.gasit,
+    start: start.punct,
+    granita: granita.punct,
+    baza: durate,
   };
   if (!cursa) return plan;
   const coord: Record<string, Punct> = { [START]: start.punct, [GRANITA]: granita.punct, [AEROPORT]: AEROPORT_BUD };
   opriri.forEach((o) => (coord[o.cheie] = o.punct!));
   return rafineaza(plan, coord, cursa, rezervari, setari, serviciu);
+}
+
+/**
+ * Recalculează duratele (trafic prezis și meteo) pentru ordinea opririlor din plan, fără să o schimbe și fără să caute din nou adresele.
+ * Se folosește după ce șoferul mută o oprire: duratele noilor porțiuni se calculează pentru orele lor.
+ */
+export async function reaplica(plan: PlanPreluare, rezervari: Rezervare[], setari: SetariOrar, baza: Loc[], cursa: Cursa): Promise<PlanPreluare> {
+  const serviciu = serviciul(setari);
+  const start = plan.start ?? (await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza)).punct;
+  const granita = plan.granita ?? (await localizeaza(setari.punctGranita || 'Nadlac', serviciu, baza)).punct;
+  const coord: Record<string, Punct> = { [START]: start, [GRANITA]: granita, [AEROPORT]: AEROPORT_BUD };
+  for (const o of plan.opriri) if (o.punct) coord[o.cheie] = o.punct;
+  const obisnuite = plan.baza ?? plan.durate;
+  // Pleacă de la duratele obișnuite: cele din plan pot include deja meteo pentru ordinea veche.
+  return rafineaza({ ...plan, durate: obisnuite, baza: obisnuite, start, granita, meteo: undefined }, coord, { ...cursa, plan }, rezervari, setari, serviciu);
 }
 
 /** „2026-12-08T08:25:00" — ora locală, fără fus: TomTom o ia ca ora de la origine. */

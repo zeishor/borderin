@@ -66,18 +66,26 @@ export async function cautaAdresa(variante: string[], localitate: string, strada
 const CELULE = 200;
 
 /** Minutele de condus între toate perechile de puncte, cu trafic istoric; `null` unde serviciul nu găsește drum. */
-export async function matrice(puncte: Punct[], cheie: string): Promise<(number | null)[][]> {
+export async function matrice(puncte: Punct[], cheie: string, cand?: { dateTime: string } | 'acum'): Promise<(number | null)[][]> {
   const n = puncte.length;
+  // Cu oră anume sau trafic live, o cerere acceptă doar 100 de celule.
+  const celule = cand ? 100 : CELULE;
+  const options =
+    cand === 'acum'
+      ? { departAt: 'now', routeType: 'fastest', traffic: 'live', travelMode: 'car' }
+      : cand
+        ? { departAt: cand.dateTime, routeType: 'fastest', traffic: 'historical', travelMode: 'car' }
+        : { departAt: 'any', routeType: 'fastest', traffic: 'historical', travelMode: 'car' };
   const punct = (p: Punct) => ({ point: { latitude: p.lat, longitude: p.lon } });
   const rezultat: (number | null)[][] = [];
   // Matricele mari se cer pe bucăți de randuri, ca să nu depășească limita unei cereri.
-  const randuri = Math.max(1, Math.floor(CELULE / n));
+  const randuri = Math.max(1, Math.floor(celule / n));
   for (let de = 0; de < n; de += randuri) {
     const origini = puncte.slice(de, de + randuri);
     const j = await cere(`${BAZA}/routing/matrix/2?key=${encodeURIComponent(cheie)}`, {
       origins: origini.map(punct),
       destinations: puncte.map(punct),
-      options: { departAt: 'any', routeType: 'fastest', traffic: 'historical', travelMode: 'car' },
+      options,
     });
     const bucata: (number | null)[][] = origini.map(() => Array(n).fill(null));
     for (const c of j.data ?? []) {

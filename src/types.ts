@@ -126,6 +126,11 @@ export interface PlanPreluare {
   estimat: boolean;
   /** Serviciul care a dat adresele și duratele. */
   sursa?: 'tomtom' | 'ors';
+  /** Punctele fixe ale traseului, ca să se poată recalcula duratele fără a căuta din nou adresele. */
+  start?: Punct;
+  granita?: Punct;
+  /** Duratele obișnuite (fără trafic prezis și meteo) între toate perechile; baza de la care se recalculează. */
+  baza?: Record<string, number>;
   /** Per porțiune (cheia de>la): ce a adăugat meteo și cât ar fi durat fără el. */
   meteo?: Record<string, { factor: number; motiv: string; normal: number }>;
   /** Duratele sunt prezise pentru ora fiecărei porțiuni (trafic istoric) sau live pentru cele deja începute. */

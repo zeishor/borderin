@@ -182,6 +182,28 @@ export function ordineOptima(chei: string[], cost: (a: string, b: string) => num
   return ordine;
 }
 
+/**
+ * Cele mai bune ordini ale opririlor, cu durata totală de condus (start → opriri → graniță) după duratele din plan.
+ * Ordinea curentă e mereu în listă. Doar pentru cel mult `maxOpriri` opriri (se încearcă toate ordinile).
+ */
+export function ordiniAlternative(plan: PlanPreluare, cate = 5, maxOpriri = 7): { ordine: string[]; total: number }[] {
+  const chei = plan.opriri.map((o) => o.cheie);
+  if (chei.length < 2 || chei.length > maxOpriri) return [];
+  const baza = plan.baza ?? plan.durate;
+  const cost = (a: string, b: string) => plan.corectii[cheiePereche(a, b)] ?? baza[cheiePereche(a, b)] ?? 0;
+  const total = (o: string[]) => [START, ...o, GRANITA].reduce((s, k, i, t) => (i ? s + cost(t[i - 1], k) : 0), 0);
+  const toate: { ordine: string[]; total: number }[] = [];
+  const permuta = (prefix: string[], rest: string[]) => {
+    if (!rest.length) return void toate.push({ ordine: prefix, total: total(prefix) });
+    rest.forEach((k, i) => permuta([...prefix, k], [...rest.slice(0, i), ...rest.slice(i + 1)]));
+  };
+  permuta([], chei);
+  toate.sort((a, b) => a.total - b.total);
+  const top = toate.slice(0, cate);
+  if (!top.some((x) => x.ordine.join('|') === chei.join('|'))) top.push({ ordine: chei, total: total(chei) });
+  return top;
+}
+
 export function inMinute(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return h * 60 + m;

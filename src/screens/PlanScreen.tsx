@@ -39,7 +39,31 @@ export function PlanScreen({ id }: { id: string }) {
     }
   }
 
-  const { zbor, zborScris, fus, tinta, orar } = orarCursa(cursa, ale, setari);
+  const { zbor, zborScris, fus, tinta, orar, plecareCalculata, plecareAleasa } = orarCursa(cursa, ale, setari);
+  const oraInput = (min: number) => (min >= 0 && min < 1440 ? oraDin(min) : '');
+  /** Ora de plecare aleasă de șofer; recalculează duratele pentru noile ore. */
+  async function seteazaPlecare(hhmm: string) {
+    if (!/^\d{1,2}:\d{2}$/.test(hhmm)) return;
+    const nou = { ...plan!, plecare: hhmm };
+    await setPlan(nou);
+    setLucreaza(true);
+    try {
+      await setPlan(await reaplica(nou, ale, setari, await incarcaLocalitati(), cursa!));
+    } catch {
+      /* rămân duratele de până acum */
+    } finally {
+      setLucreaza(false);
+    }
+  }
+  const alegePlecare = (v: string) => void seteazaPlecare(v);
+  /** Ora la care vrei să ajungi la primul pasager: plecarea se deduce din durata drumului până la el. */
+  const alegePrimul = (v: string) => {
+    const prima = plan!.opriri[0];
+    if (!prima || !/^\d{1,2}:\d{2}$/.test(v)) return;
+    const [h, m] = v.split(':').map(Number);
+    const plecare = h * 60 + m - durata(plan!, START, prima.cheie);
+    if (plecare >= 0) void seteazaPlecare(oraDin(plecare));
+  };
   const alternative = plan ? ordiniAlternative(plan) : [];
 
   /** Mută o oprire și recalculează duratele (trafic prezis, meteo) pentru noua ordine, fără s-o schimbe. */
@@ -139,10 +163,27 @@ export function PlanScreen({ id }: { id: string }) {
           {zbor === undefined && <p class="muted">Nicio oră de zbor în rezervări. Scrie ora primului zbor ca să calculez orele de preluare.</p>}
 
           {orar && (
-            <div class="total">
-              <span>Pleci de acasă</span>
-              <strong>{oraDin(orar.plecare)}</strong>
-            </div>
+            <>
+              <Field label="Plec de acasă la">
+                <input type="time" value={oraInput(orar.plecare)} onChange={(e) => alegePlecare(e.currentTarget.value)} />
+              </Field>
+              {orar.opriri[0] && (
+                <Field label="Ajung la primul pasager la">
+                  <input type="time" value={oraInput(orar.opriri[0].ora)} onChange={(e) => alegePrimul(e.currentTarget.value)} />
+                </Field>
+              )}
+              {plecareAleasa ? (
+                <p class="muted">
+                  Ora aleasă de tine; orele de preluare se calculează de la ea.
+                  {plecareCalculata !== undefined && <> Calculată din zbor: {oraDin(plecareCalculata)}.</>}{' '}
+                  <button class="link" onClick={() => setPlan({ ...plan, plecare: undefined })}>
+                    Revino la ora calculată
+                  </button>
+                </p>
+              ) : (
+                <p class="muted">Calculată din zbor, ca să ajungi la timp. Schimb-o ca să ajungi mai devreme la pasageri.</p>
+              )}
+            </>
           )}
           {orar && orar.plecare >= 0 && cursa.plecare !== oraDin(orar.plecare) && (
             <button class="link" onClick={() => saveCursa({ ...cursa, plecare: oraDin(orar.plecare) })}>

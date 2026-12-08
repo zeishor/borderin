@@ -100,7 +100,7 @@ export async function planifica(
   // Ordinea se alege cu traficul de la ora preluărilor (centrul e lent dimineața), nu cu media zilei.
   if (serviciu?.nume === 'tomtom' && cursa && /^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) {
     try {
-      const provizoriu: PlanPreluare = { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, corectii, zbor: vechi?.zbor, estimat: false };
+      const provizoriu: PlanPreluare = { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, corectii, zbor: vechi?.zbor, plecare: vechi?.plecare, estimat: false };
       const prima = orarCursa({ ...cursa, plan: provizoriu }, rezervari, setari).orar?.opriri[0]?.ora;
       if (prima !== undefined) {
         const [an, luna, zi] = cursa.data.split('-').map(Number);
@@ -119,6 +119,7 @@ export async function planifica(
     durate,
     corectii,
     zbor: vechi?.zbor,
+    plecare: vechi?.plecare,
     estimat: !serviciu,
     sursa: serviciu?.nume,
     startAprox: start.aprox,

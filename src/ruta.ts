@@ -240,6 +240,24 @@ export function calculeazaOrar(plan: PlanPreluare, iesire: number, minutePreluar
   return { plecare, opriri, granita, iesire, aeroport: iesire + durata(plan, GRANITA, AEROPORT) };
 }
 
+/** Calcul înainte, de la ora la care pleci de acasă: când ajungi la fiecare client, la graniță și la aeroport. Minute de la miezul nopții. */
+export function calculeazaOrarInainte(plan: PlanPreluare, plecare: number, minutePreluare: number, minuteGranita: number): Orar {
+  const chei = plan.opriri.map((o) => o.cheie);
+  const opriri: Orar['opriri'] = [];
+  let t = plecare;
+  let de = START;
+  for (const k of chei) {
+    t += durata(plan, de, k);
+    opriri.push({ cheie: k, ora: t });
+    t += minutePreluare;
+    de = k;
+  }
+  t += durata(plan, de, GRANITA);
+  const granita = t;
+  const iesire = granita + minuteGranita;
+  return { plecare, opriri, granita, iesire, aeroport: iesire + durata(plan, GRANITA, AEROPORT) };
+}
+
 /** Destinația finală a circuitului de preluare. */
 export const DESTINATIE_FINALA = 'Budapest Liszt Ferenc International Airport';
 /** Câte opriri intermediare acceptă Google Maps într-un link. */

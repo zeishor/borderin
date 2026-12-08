@@ -120,6 +120,8 @@ export interface PlanPreluare {
   durate: Record<string, number>;
   /** Minute scrise de șofer; au prioritate. */
   corectii: Record<string, number>;
+  /** HH:MM, când pleci de acasă, ales de șofer. Lipsă = calculată înapoi, de la zbor. */
+  plecare?: string;
   /** HH:MM, ora primului zbor scrisă de șofer când rezervările nu o au. */
   zbor?: string;
   /** Duratele sunt estimate din distanțe, fără serviciul de rute. */

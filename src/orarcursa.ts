@@ -1,6 +1,6 @@
 import { IN_UNGARIA, oreZbor } from './ore';
 import { norm } from './preturi';
-import { AEROPORT, GRANITA, calculeazaOrar, durata, inMinute, type Orar } from './ruta';
+import { AEROPORT, GRANITA, calculeazaOrar, calculeazaOrarInainte, durata, inMinute, type Orar } from './ruta';
 import type { Cursa, Rezervare, Setari } from './types';
 
 export interface OrarCursa {
@@ -16,6 +16,10 @@ export interface OrarCursa {
   iesire?: number;
   /** Orele de preluare și de plecare; lipsește fără plan sau fără oră de ieșire. */
   orar?: Orar;
+  /** Când ar trebui să pleci ca să ajungi la timp (calculat înapoi, de la zbor), indiferent de ora aleasă de șofer. */
+  plecareCalculata?: number;
+  /** Șoferul a ales ora de plecare; orele de preluare se calculează înainte de la ea. */
+  plecareAleasa: boolean;
 }
 
 type SetariOrar = Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePreluare' | 'minuteGranita'>;
@@ -32,6 +36,9 @@ export function orarCursa(cursa: Cursa, rezervari: Rezervare[], setari: SetariOr
   const tinta = zbor === undefined ? undefined : zbor - setari.oreInainteZbor * 60;
   // Granița se trece la ora la care ajungi la aeroport cu orele dinainte de zbor.
   const iesire = plan && tinta !== undefined ? Math.floor((tinta - durata(plan, GRANITA, AEROPORT)) / 5) * 5 : undefined;
-  const orar = plan && iesire !== undefined ? calculeazaOrar(plan, iesire, setari.minutePreluare, setari.minuteGranita) : undefined;
-  return { zbor, zborScris, fus, tinta, iesire, orar };
+  const inapoi = plan && iesire !== undefined ? calculeazaOrar(plan, iesire, setari.minutePreluare, setari.minuteGranita) : undefined;
+  // Ora de plecare aleasă de șofer are prioritate: de la ea se calculează înainte, chiar fără oră de zbor.
+  const aleasa = !!plan?.plecare && /^\d{1,2}:\d{2}$/.test(plan.plecare);
+  const orar = aleasa ? calculeazaOrarInainte(plan!, inMinute(plan!.plecare!), setari.minutePreluare, setari.minuteGranita) : inapoi;
+  return { zbor, zborScris, fus, tinta, iesire, orar, plecareCalculata: inapoi?.plecare, plecareAleasa: aleasa };
 }

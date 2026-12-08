@@ -33,3 +33,24 @@ describe('orarul din ora primului zbor', () => {
     expect(orarCursa(cursa({ zbor: '06:00' }), [zbor('18:00')], setari)).toMatchObject({ zborScris: false, zbor: 19 * 60 });
   });
 });
+
+describe('ora de plecare aleasă de șofer', () => {
+  it('orele se calculează înainte de la ea, cu aceleași durate', () => {
+    // plecare 08:30; 20 min până la A (sosire 08:50), 5 min preluare, 20 până la graniță (09:15), +20 graniță, +20 aeroport
+    const r = orarCursa(cursa({ plecare: '08:30' }), [zbor('18:00')], setari);
+    expect(r.plecareAleasa).toBe(true);
+    expect(r.orar?.plecare).toBe(8 * 60 + 30);
+    expect(r.orar?.opriri[0].ora).toBe(8 * 60 + 50);
+    expect(r.orar?.granita).toBe(9 * 60 + 15 + 0);
+    expect(r.orar?.iesire).toBe(9 * 60 + 35);
+    expect(r.orar?.aeroport).toBe(9 * 60 + 55);
+  });
+  it('plecarea calculată din zbor rămâne la dispoziție pentru comparație', () => {
+    const r = orarCursa(cursa({ plecare: '06:00' }), [zbor('18:00')], setari);
+    expect(r.plecareCalculata).toBe(16 * 60 + 40 - 20 - 20 - 5 - 20);
+  });
+  it('merge și fără oră de zbor, dacă ai ales plecarea', () => {
+    const r = orarCursa(cursa({ plecare: '08:30' }), [], setari);
+    expect(r.orar?.opriri[0].ora).toBe(8 * 60 + 50);
+  });
+});

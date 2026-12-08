@@ -1,5 +1,5 @@
 import { cheieAdresa, type Orar } from './ruta';
-import type { PlanPreluare, Rezervare } from './types';
+import type { PlanPreluare, PlanRetur, Rezervare } from './types';
 
 /** Starea unui card de rezervare pe traseul de preluare. */
 export type StarePreluare = 'preluat' | 'urmeaza' | 'intarziat' | 'foarte-intarziat' | 'critic';
@@ -60,4 +60,31 @@ export function cardurilePreluare(
   const urmator = [...carduri.entries()].filter(([id]) => !rezervari.find((r) => r.id === id)?.preluat).sort((a, b) => a[1].nr - b[1].nr)[0];
   if (urmator) urmator[1].urmator = true;
   return carduri;
+}
+
+/** Opririle încă nefăcute, în ordinea planului: cele la care măcar o rezervare nu e marcată preluată. */
+export function opririRamase(plan: PlanPreluare, rezervari: Rezervare[]): PlanPreluare['opriri'] {
+  const toate = new Set<string>();
+  const nepreluate = new Set<string>();
+  for (const r of rezervari) {
+    if (r.directie !== 'dus') continue;
+    for (const parte of (r.preluare ?? '').split(/\s+\+\s+/)) {
+      const cheie = cheieAdresa(parte.replace(/\s*\([^()]*\)\s*$/, ''));
+      toate.add(cheie);
+      if (!r.preluat) nepreluate.add(cheie);
+    }
+  }
+  // O oprire fără nicio rezervare în listă (rămasă din calcul) se păstrează: nu o pot socoti făcută.
+  return plan.opriri.filter((o) => !toate.has(o.cheie) || nepreluate.has(o.cheie));
+}
+
+/** Numărul de ordine la retur (de la 1): cea mai devreme adresă de lăsare a rezervării în plan. */
+export function ordineLasare(plan: PlanRetur | undefined, r: Rezervare): number | undefined {
+  if (!plan || r.directie !== 'retur') return undefined;
+  let nr: number | undefined;
+  for (const parte of (r.lasare ?? '').split(/\s+\+\s+/)) {
+    const i = plan.opriri.findIndex((o) => o.cheie === cheieAdresa(parte.replace(/\s*\([^()]*\)\s*$/, '')));
+    if (i >= 0 && (nr === undefined || i + 1 < nr)) nr = i + 1;
+  }
+  return nr;
 }

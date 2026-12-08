@@ -5,10 +5,11 @@ import { fmtData } from '../format';
 import { incarcaLocalitati } from '../localitati';
 import { linkNavigatie } from '../nav';
 import { waDigits, waLink } from '../phone';
+import { ButonCircuit } from '../navcircuit';
 import { orarCursa } from '../orarcursa';
 import { planifica } from '../planifica';
 import {
-  AEROPORT, GRANITA, START, cheiePereche, durata, linkRuta, opririDinRezervari, oraDin,
+  AEROPORT, GRANITA, START, cheiePereche, durata, opririDinRezervari, oraDin,
 } from '../ruta';
 import type { PlanPreluare } from '../types';
 
@@ -188,15 +189,7 @@ export function PlanScreen({ id }: { id: string }) {
             </p>
           )}
 
-          <a
-            class="wa"
-            href={linkRuta(start, plan.opriri.map((o) => o.adresa), `${setari.punctGranita || 'Nadlac'}, Romania`)}
-            target="_blank"
-            rel="noopener"
-          >
-            🗺 Verifică ruta în Google Maps (cu trafic)
-          </a>
-          <p class="muted">Pe telefon, browserul poate arăta doar primele 3 opriri; aplicația Google Maps primește mai multe.</p>
+          <ButonCircuit plan={plan} rezervari={ale} />
         </>
       )}
     </Screen>

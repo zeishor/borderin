@@ -2,15 +2,18 @@ import { textDeIncasat } from './format';
 import { waLink } from './phone';
 import type { Contact, Cursa, MesajSablon, Rezervare } from './types';
 
+const ORAS_BAZA = 'Timișoara';
+
 /** Variabilele care se pot pune într-un mesaj; se completează din rezervare și din cursă. */
 export const VARIABILE = [
   { cheie: 'nume', eticheta: 'Nume', exemplu: 'Ana Pop' },
   { cheie: 'prenume', eticheta: 'Prenume', exemplu: 'Ana' },
   { cheie: 'data', eticheta: 'Data cursei', exemplu: '8 decembrie' },
-  { cheie: 'ora', eticheta: 'Ora (din mesaj)', exemplu: '16:25' },
+  { cheie: 'ora', eticheta: 'Ora din mesaj (zbor la dus, preluare la retur)', exemplu: '16:25' },
   { cheie: 'preluare', eticheta: 'Preluare', exemplu: 'Arad, Str. Test 1' },
   { cheie: 'lasare', eticheta: 'Lăsare', exemplu: 'Aeroport Budapesta' },
-  { cheie: 'destinatie', eticheta: 'Destinația cursei', exemplu: 'Budapesta' },
+  { cheie: 'origine', eticheta: 'Plecare din (oraș)', exemplu: 'Timișoara' },
+  { cheie: 'destinatie', eticheta: 'Destinația (oraș)', exemplu: 'Budapesta' },
   { cheie: 'zbor', eticheta: 'Zbor', exemplu: 'FR5249' },
   { cheie: 'pasageri', eticheta: 'Nr. pasageri', exemplu: '2' },
   { cheie: 'suma', eticheta: 'De plătit', exemplu: '40 €' },
@@ -57,7 +60,9 @@ export function valori(r: Rezervare, cursa?: Cursa): Record<CheieVariabila, stri
     ora: r.ora ?? '',
     preluare: r.preluare ?? '',
     lasare: r.lasare ?? '',
-    destinatie: cursa?.destinatie ?? '',
+    // La dus pasagerul pleacă din Timișoara spre destinația cursei; la retur invers.
+    origine: r.directie === 'dus' ? ORAS_BAZA : (cursa?.destinatie ?? ''),
+    destinatie: r.directie === 'dus' ? (cursa?.destinatie ?? '') : ORAS_BAZA,
     zbor: r.zbor ?? '',
     pasageri: String(r.pasageri ?? ''),
     suma: textDeIncasat([r]).replace('—', ''),

@@ -19,7 +19,9 @@ describe('mesaje către pasageri', () => {
   it('toate variabilele din rezervare și cursă', () => {
     const r = rez({ lasare: 'Aeroport', zbor: 'FR5249', pasageri: 2 });
     const c = { ...cursa, destinatie: 'Budapesta' } as Cursa;
-    expect(umple('{nume}|{prenume}|{ora}|{lasare}|{destinatie}|{zbor}|{pasageri}', r, c)).toBe('Ana Pop|Ana|16:25|Aeroport|Budapesta|FR5249|2');
+    expect(umple('{nume}|{prenume}|{ora}|{lasare}|{destinatie}|{origine}|{zbor}|{pasageri}', { ...r, directie: 'dus' }, c)).toBe('Ana Pop|Ana|16:25|Aeroport|Budapesta|Timișoara|FR5249|2');
+    // La retur pasagerul pleacă din destinația cursei și ajunge în Timișoara.
+    expect(umple('{origine} → {destinatie}', { ...r, directie: 'retur' }, c)).toBe('Budapesta → Timișoara');
   });
   it('ce lipsește rămâne gol; variabilă necunoscută rămâne cum e; {adresa} merge ca {preluare}', () => {
     expect(umple('La {preluare}.', rez({ preluare: undefined }), cursa)).toBe('La .');

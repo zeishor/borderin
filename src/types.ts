@@ -104,6 +104,15 @@ export interface OprirePlan {
   gasit?: string;
 }
 
+/** Ordinea de lăsare la retur: de la aeroportul din Budapesta, prin toate adresele, până acasă. */
+export interface PlanRetur {
+  opriri: OprirePlan[];
+  /** Minute între puncte, cheie „de>la". */
+  durate: Record<string, number>;
+  estimat: boolean;
+  sursa?: 'tomtom' | 'ors';
+}
+
 /** Planul de preluare al unei curse de dus. Opririle sunt în ordinea în care se fac. */
 export interface PlanPreluare {
   opriri: OprirePlan[];
@@ -135,6 +144,8 @@ export interface Cursa {
   retur?: string;
   note?: string;
   plan?: PlanPreluare;
+  /** Ordinea cea mai rapidă de lăsare la retur. */
+  planRetur?: PlanRetur;
   /** Când a închis șoferul cursa de mână (ms), ex. s-a întors gol. Lipsă = starea se deduce din ore. */
   inchisa?: number;
   /** De câte ori a fost spălată mașina în această cursă. */

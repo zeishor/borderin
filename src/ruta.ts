@@ -6,6 +6,8 @@ import type { PlanPreluare, OprirePlan, Punct, Rezervare } from './types';
 export const START = 'start';
 export const GRANITA = 'granita';
 export const AEROPORT = 'aeroport';
+/** Capătul circuitului de retur: unde te întorci (punctul de plecare din Setări). */
+export const ACASA = 'acasa';
 /** Aeroportul Budapest Liszt Ferenc, terminalul 2. */
 export const AEROPORT_BUD: Punct = { lat: 47.4329, lon: 19.2611 };
 
@@ -13,12 +15,15 @@ const STRADA = /\b(str\.?|strada|b-?dul\.?|bd\.?|bulevardul|calea|aleea|pia[tț]
 
 export const cheieAdresa = (adresa: string) => norm(adresa).replace(/[^a-z0-9]+/g, ' ').trim();
 
-/** Opririle de preluare de la dus, una pe adresă (pasagerii de la aceeași adresă se adună). */
-export function opririDinRezervari(rezervari: Rezervare[]): OprirePlan[] {
+/**
+ * Opririle unei curse, una pe adresă (pasagerii de la aceeași adresă se adună): preluările de la dus
+ * sau, la retur, lăsările (preluarea de la retur e aeroportul, de unde pleci).
+ */
+export function opririDinRezervari(rezervari: Rezervare[], directie: 'dus' | 'retur' = 'dus'): OprirePlan[] {
   const opriri = new Map<string, OprirePlan>();
   for (const r of rezervari) {
-    if (r.directie !== 'dus') continue;
-    const parti = (r.preluare ?? '').split(/\s+\+\s+/).filter((p) => p.trim());
+    if (r.directie !== directie) continue;
+    const parti = ((directie === 'dus' ? r.preluare : r.lasare) ?? '').split(/\s+\+\s+/).filter((p) => p.trim());
     for (const parte of parti) {
       const grup = parte.match(/\((\d+)\s*pax\)\s*$/i);
       // Fără numele sau numărul de pasageri din paranteza de la sfârșit.
@@ -213,8 +218,34 @@ export function calculeazaOrar(plan: PlanPreluare, iesire: number, minutePreluar
   return { plecare, opriri, granita, iesire, aeroport: iesire + durata(plan, GRANITA, AEROPORT) };
 }
 
-/** Link Google Maps cu toată ruta de preluare, până la graniță. */
-export function linkRuta(start: string, opriri: string[], sfarsit: string): string {
+/** Destinația finală a circuitului de preluare. */
+export const DESTINATIE_FINALA = 'Budapest Liszt Ferenc International Airport';
+/** Câte opriri intermediare acceptă Google Maps într-un link. */
+export const MAX_OPRIRI_LINK = 9;
+
+/** Punctul unei opriri pentru hărți: coordonatele când poziția e sigură, altfel adresa scrisă. */
+function tintaOprire(o: OprirePlan): string {
+  return o.punct && !o.aprox ? `${o.punct.lat},${o.punct.lon}` : interogare(o.adresa);
+}
+
+/**
+ * Link de navigație pentru circuitul de preluare. Google Maps primește toate opririle, în ordine, până la aeroport.
+ * Waze acceptă o singură destinație, deci duce la prima oprire rămasă (sau la aeroport, dacă nu mai e niciuna).
+ * Pornește de la locul unde ești.
+ */
+export function linkCircuit(opriri: OprirePlan[], nav: 'google' | 'waze'): { href: string; taiate: number } {
   const q = encodeURIComponent;
-  return `https://www.google.com/maps/dir/?api=1&origin=${q(start)}&destination=${q(sfarsit)}&waypoints=${opriri.map((o) => q(interogare(o))).join('%7C')}&travelmode=driving`;
+  if (nav === 'waze') {
+    const prima = opriri[0];
+    const href = !prima
+      ? `https://waze.com/ul?q=${q(DESTINATIE_FINALA)}&navigate=yes`
+      : prima.punct && !prima.aprox
+        ? `https://waze.com/ul?ll=${prima.punct.lat},${prima.punct.lon}&navigate=yes`
+        : `https://waze.com/ul?q=${q(interogare(prima.adresa))}&navigate=yes`;
+    return { href, taiate: Math.max(0, opriri.length - 1) };
+  }
+  const folosite = opriri.slice(0, MAX_OPRIRI_LINK);
+  const puncte = folosite.map((o) => q(tintaOprire(o))).join('%7C');
+  const href = `https://www.google.com/maps/dir/?api=1&destination=${q(DESTINATIE_FINALA)}${puncte ? `&waypoints=${puncte}` : ''}&travelmode=driving`;
+  return { href, taiate: opriri.length - folosite.length };
 }

@@ -3,9 +3,9 @@ import { distantaKm, type Loc } from './localitati';
 import * as ors from './ors';
 import * as tomtom from './tomtom';
 import {
-  AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
+  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
 } from './ruta';
-import type { OprirePlan, PlanPreluare, Punct, Rezervare, Setari } from './types';
+import type { OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Setari } from './types';
 
 const MINIM_NESIGUR = 10;
 const MAXIM_KM = 30;
@@ -98,4 +98,36 @@ export async function planifica(
     startAprox: start.aprox,
     startGasit: start.gasit,
   };
+}
+
+/**
+ * Ordinea cea mai rapidă la retur: pornești de la aeroportul din Budapesta, lași pasagerii la toate adresele și ajungi acasă.
+ * Duratele (cu trafic, la TomTom) arată pe unde e mai bine să intri și să ieși dintr-un oraș cu mai multe adrese.
+ */
+export async function planificaRetur(rezervari: Rezervare[], setari: SetariRuta, baza: Loc[], vechi?: PlanRetur): Promise<PlanRetur> {
+  const serviciu = serviciul(setari);
+  const pastrez = vechi && vechi.sursa === serviciu?.nume;
+  const opriri: OprirePlan[] = [];
+  for (const o of opririDinRezervari(rezervari, 'retur')) {
+    const stiuta = pastrez ? vechi?.opriri.find((x) => x.cheie === o.cheie) : undefined;
+    if (stiuta?.punct && !stiuta.aprox) opriri.push({ ...o, punct: stiuta.punct, aprox: false, gasit: stiuta.gasit });
+    else opriri.push({ ...o, ...(await localizeaza(o.adresa, serviciu, baza)) });
+  }
+  if (!opriri.length) throw new Error('Nicio rezervare de retur cu adresă de lăsare.');
+
+  const acasa = await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza);
+  const chei = [START, ...opriri.map((o) => o.cheie), ACASA];
+  const puncte = [AEROPORT_BUD, ...opriri.map((o) => o.punct!), acasa.punct];
+  const m = serviciu ? await serviciu.matrice(puncte, serviciu.cheie) : undefined;
+  const nesigur = [false, ...opriri.map((o) => !!o.aprox), acasa.aprox];
+  const durate: Record<string, number> = {};
+  chei.forEach((a, i) =>
+    chei.forEach((b, j) => {
+      if (i === j) return;
+      const min = m?.[i][j] ?? estimeaza(puncte[i], puncte[j]);
+      durate[cheiePereche(a, b)] = nesigur[i] || nesigur[j] ? Math.max(MINIM_NESIGUR, min) : min;
+    }),
+  );
+  const ordine = ordineOptima(opriri.map((o) => o.cheie), (a, b) => durate[cheiePereche(a, b)], START, ACASA);
+  return { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, estimat: !serviciu, sursa: serviciu?.nume };
 }

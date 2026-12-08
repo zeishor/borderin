@@ -5,9 +5,12 @@ import { arePlataIncasata, azi, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli
 import { Contact } from '../contactbuton';
 import { ButonLipeste } from '../lipeste';
 import { necontactati } from '../contact';
+import { ButonCircuit, ButonCircuitRetur } from '../navcircuit';
 import { orarCursa } from '../orarcursa';
-import { cardurilePreluare, type CardPreluare } from '../preluare';
-import { oraDin } from '../ruta';
+import { cardurilePreluare, ordineLasare, type CardPreluare } from '../preluare';
+import { planificaRetur } from '../planifica';
+import { incarcaLocalitati } from '../localitati';
+import { cheiePereche, oraDin, opririDinRezervari, ACASA, START } from '../ruta';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
 import { IN_UNGARIA, oreSugerate } from '../ore';
@@ -24,11 +27,11 @@ import { analizaCursa, soldCurse } from '../decontcursa';
 import { impartire, textImpartire } from '../decont';
 import { inRon } from '../curs';
 import { statusLocala } from '../locale';
-import type { MonedaBilet, Rezervare } from '../types';
+import type { MonedaBilet, PlanRetur, Rezervare } from '../types';
 
-function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare> }) {
+function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare>; numere?: Map<string, number> }) {
   // Cu plan de preluare, ordinea e cea a opririlor; ceilalți (fără oprire în plan) rămân la sfârșit, după oră.
-  const nr = (r: Rezervare) => props.carduri?.get(r.id)?.nr ?? Infinity;
+  const nr = (r: Rezervare) => props.carduri?.get(r.id)?.nr ?? props.numere?.get(r.id) ?? Infinity;
   const sortate = [...props.lista].sort((a, b) => nr(a) - nr(b) || (a.ora ?? '').localeCompare(b.ora ?? ''));
   const afisate = props.doarNecontactati ? necontactati(sortate) : sortate;
   return (
@@ -42,7 +45,7 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
         const card = props.carduri?.get(r.id);
         return (
         <div key={r.id} class={card ? `rez preluare ${card.stare}${card.urmator ? ' urmator' : ''}` : 'rez'}>
-          {card && <span class="rez-nr" aria-hidden="true">{card.nr}</span>}
+          {(card || props.numere?.has(r.id)) && <span class="rez-nr" aria-hidden="true">{card?.nr ?? props.numere?.get(r.id)}</span>}
           <button class="rez-top" onClick={() => go(`/rezervare/${r.id}`)}>
             <span class="rez-head">
               {r.ora && <span class="ora">{r.ora}</span>}
@@ -106,6 +109,28 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
   );
 }
 
+/** Ordinea de lăsare calculată, cu minutele dintre opriri. */
+function OrdineRetur({ plan }: { plan: PlanRetur }) {
+  const chei = [START, ...plan.opriri.map((o) => o.cheie), ACASA];
+  const min = (i: number) => plan.durate[cheiePereche(chei[i], chei[i + 1])];
+  const total = chei.slice(0, -1).reduce((s, _, i) => s + (min(i) ?? 0), 0);
+  return (
+    <div class="card">
+      {plan.estimat && <p class="aviz">Durate estimate din linie dreaptă (fără cheie de rute în Setări).</p>}
+      <p class="muted">De la aeroportul din Budapesta, prin toate adresele, până acasă: aproximativ {Math.floor(total / 60)} h {total % 60} min de condus.</p>
+      <ol>
+        {plan.opriri.map((o, i) => (
+          <li key={o.cheie}>
+            <strong>{o.adresa}</strong> <span class="muted">· {min(i)} min{i === 0 ? ' de la aeroport' : ' de la precedenta'}</span>
+            {o.aprox && <span class="chip aprox"> ⚠ poziție aproximativă</span>}
+          </li>
+        ))}
+        <li class="muted">Acasă · {min(plan.opriri.length)} min de la ultima</li>
+      </ol>
+    </div>
+  );
+}
+
 export function CursaScreen({ id }: { id: string }) {
   const { curse, rezervari, masini, bilete, setari, deconturi, cheltuieli } = useStore();
   const [adauga, setAdauga] = useState('');
@@ -129,6 +154,8 @@ export function CursaScreen({ id }: { id: string }) {
     const t = setInterval(() => tic((n) => n + 1), 30_000);
     return () => clearInterval(t);
   }, []);
+  const [lucreazaRetur, setLucreazaRetur] = useState(false);
+  const [eroareRetur, setEroareRetur] = useState('');
   const acum = new Date();
   const carduri = cardurilePreluare(cursa.plan, orarCursa(cursa, ale, setari).orar, dus, acum.getHours() * 60 + acum.getMinutes(), cursa.data === azi());
   const set = (patch: Partial<typeof cursa>) => saveCursa({ ...cursa, ...patch });
@@ -159,6 +186,23 @@ export function CursaScreen({ id }: { id: string }) {
     setDescriere('');
     setSumaNoua('');
     setFotoNoua(undefined);
+  }
+
+  const planRetur = cursa.planRetur;
+  const opririRetur = opririDinRezervari(retur, 'retur');
+  const schimbatRetur = !!planRetur && opririRetur.map((o) => o.cheie).sort().join('|') !== planRetur.opriri.map((o) => o.cheie).sort().join('|');
+  const numereRetur = new Map(retur.flatMap((r) => { const n = planRetur && !schimbatRetur ? ordineLasare(planRetur, r) : undefined; return n ? [[r.id, n] as [string, number]] : []; }));
+
+  async function calculeazaRetur() {
+    setLucreazaRetur(true);
+    setEroareRetur('');
+    try {
+      await saveCursa({ ...cursa!, planRetur: await planificaRetur(retur, setari, await incarcaLocalitati(), cursa!.planRetur) });
+    } catch (e) {
+      setEroareRetur(e instanceof Error ? e.message : 'Calculul a eșuat.');
+    } finally {
+      setLucreazaRetur(false);
+    }
   }
 
   async function recalculeaza() {
@@ -304,9 +348,21 @@ export function CursaScreen({ id }: { id: string }) {
           🗺 Plan de preluare
         </button>
       )}
+      {cursa.plan && dus.some((r) => r.preluare) && <ButonCircuit plan={cursa.plan} rezervari={dus} />}
 
       <Sectiune titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} doarNecontactati={doarNecontactati} carduri={carduri} />
-      <Sectiune titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} />
+      <Sectiune titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} numere={numereRetur} />
+      {opririRetur.length > 0 && (
+        <>
+          <button class="primary" disabled={lucreazaRetur} onClick={calculeazaRetur}>
+            {lucreazaRetur ? 'Calculez…' : planRetur ? 'Recalculează ordinea de retur' : '🗺 Calculează cea mai rapidă ordine de retur'}
+          </button>
+          {eroareRetur && <p class="aviz">{eroareRetur}</p>}
+          {schimbatRetur && <p class="aviz">Rezervările de retur s-au schimbat. Recalculează ordinea.</p>}
+          {planRetur && !schimbatRetur && <OrdineRetur plan={planRetur} />}
+        </>
+      )}
+      <ButonCircuitRetur rezervari={retur} plan={planRetur && !schimbatRetur ? planRetur : undefined} />
 
       <h2 class="day">Spălătorie</h2>
       <div class="row">

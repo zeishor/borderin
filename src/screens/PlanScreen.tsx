@@ -31,7 +31,7 @@ export function PlanScreen({ id }: { id: string }) {
     setLucreaza(true);
     setEroare('');
     try {
-      await setPlan(await planifica(ale, setari, await incarcaLocalitati(), cursa!.plan));
+      await setPlan(await planifica(ale, setari, await incarcaLocalitati(), cursa!.plan, cursa));
     } catch (e) {
       setEroare(e instanceof Error ? e.message : 'Calculul a eșuat.');
     } finally {
@@ -51,7 +51,9 @@ export function PlanScreen({ id }: { id: string }) {
   function drum(a: string, b: string) {
     const k = cheiePereche(a, b);
     const corectata = plan!.corectii[k] !== undefined;
+    const meteo = plan!.meteo?.[k];
     return (
+      <>
       <div class="drum">
         ↓ drum
         <input
@@ -70,6 +72,12 @@ export function PlanScreen({ id }: { id: string }) {
         />
         min{corectata ? ' (corectat)' : ''}
       </div>
+      {meteo && !corectata && (
+        <p class="meteo">
+          🌧 +{Math.round(meteo.factor * 100)}% din cauza vremii ({meteo.motiv}) · fără meteo: {meteo.normal} min
+        </p>
+      )}
+      </>
     );
   }
 
@@ -98,6 +106,14 @@ export function PlanScreen({ id }: { id: string }) {
       {plan && (
         <>
           {plan.estimat && <p class="aviz">Durate estimate din linie dreaptă. Verifică-le înainte să le anunți.</p>}
+          {plan.traficPrezis && <p class="muted">Duratele țin cont de traficul prezis pentru ora fiecărei porțiuni.</p>}
+          {setari.meteoActiv && !plan.estimat && (
+            <p class="muted">
+              {Object.keys(plan.meteo ?? {}).length
+                ? `Meteo adaugă ${Object.values(plan.meteo!).reduce((s, m) => s + Math.round(m.normal * m.factor), 0)} min în total (prognoză Open-Meteo, estimare prudentă).`
+                : 'Prognoza nu arată condiții care să încetinească drumul (sau nu e disponibilă pentru această zi).'}
+            </p>
+          )}
           {zbor !== undefined && !zborScris && <p class="muted">Primul zbor: {oraDin(zbor - fus)}. Orele de mai jos se calculează înapoi de la el.</p>}
           {(zbor === undefined || zborScris) && (
             <Field label="Ora primului zbor">

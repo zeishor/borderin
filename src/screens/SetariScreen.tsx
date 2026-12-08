@@ -170,6 +170,23 @@ export function SetariScreen() {
           onInput={(e) => saveSetari({ ...setari, minuteGranita: Number(e.currentTarget.value) || 0 })}
         />
       </Field>
+      <label class="row">
+        <input type="checkbox" style="width:auto;min-height:0" checked={setari.meteoActiv} onChange={(e) => saveSetari({ ...setari, meteoActiv: e.currentTarget.checked })} />
+        <span>Ține cont de meteo la durata drumurilor</span>
+      </label>
+      {setari.meteoActiv && (
+        <Field label="Cât de prudent estimezi vremea">
+          <select value={String(setari.meteoPrudenta)} onChange={(e) => saveSetari({ ...setari, meteoPrudenta: Number(e.currentTarget.value) })}>
+            <option value="0.5">Relaxat (jumătate din încetinire)</option>
+            <option value="1">Normal</option>
+            <option value="1.5">Foarte prudent (cu 50% mai mult)</option>
+          </select>
+        </Field>
+      )}
+      <p class="muted">
+        Prognoza vine de la Open-Meteo (gratuit, fără cheie; se trimit doar coordonate și date). La frig cu burniță, ceață sau umezeală se presupune polei,
+        iar ninsoarea, ceața și vântul puternic adaugă timp. Sunt estimări prudente, nu măsurători, și se aplică doar porțiunilor viitoare.
+      </p>
       <Field label="Cheia TomTom (gratuită, recomandată)">
         <input
           type="password"

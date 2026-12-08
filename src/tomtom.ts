@@ -88,3 +88,21 @@ export async function matrice(puncte: Punct[], cheie: string): Promise<(number |
   }
   return rezultat;
 }
+
+/**
+ * Durata în minute dintre două puncte, la o oră anume: trafic prezis din tiparele istorice (`dateTime` locală la origine, în viitor),
+ * sau trafic live dacă ora a trecut ("acum"). `null` dacă serviciul nu găsește drum.
+ */
+export async function durataLa(a: Punct, b: Punct, cand: { dateTime: string } | 'acum', cheie: string): Promise<number | null> {
+  const punct = (p: Punct) => ({ point: { latitude: p.lat, longitude: p.lon } });
+  const j = await cere(`${BAZA}/routing/matrix/2?key=${encodeURIComponent(cheie)}`, {
+    origins: [punct(a)],
+    destinations: [punct(b)],
+    options:
+      cand === 'acum'
+        ? { departAt: 'now', routeType: 'fastest', traffic: 'live', travelMode: 'car' }
+        : { departAt: cand.dateTime, routeType: 'fastest', traffic: 'historical', travelMode: 'car' },
+  });
+  const s = j.data?.[0]?.routeSummary?.travelTimeInSeconds;
+  return typeof s === 'number' ? Math.round(s / 60) : null;
+}

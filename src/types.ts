@@ -126,6 +126,10 @@ export interface PlanPreluare {
   estimat: boolean;
   /** Serviciul care a dat adresele și duratele. */
   sursa?: 'tomtom' | 'ors';
+  /** Per porțiune (cheia de>la): ce a adăugat meteo și cât ar fi durat fără el. */
+  meteo?: Record<string, { factor: number; motiv: string; normal: number }>;
+  /** Duratele sunt prezise pentru ora fiecărei porțiuni (trafic istoric) sau live pentru cele deja începute. */
+  traficPrezis?: boolean;
   startAprox?: boolean;
   startGasit?: string;
 }
@@ -200,6 +204,10 @@ export interface Setari {
   orsCheie: string;
   /** Cheia TomTom (gratuită): adrese mai bune și durate cu trafic. Dacă există, are prioritate față de openrouteservice. */
   tomtomCheie: string;
+  /** Ține cont de prognoza meteo la durata drumurilor. */
+  meteoActiv: boolean;
+  /** Cât de prudent estimezi vremea: 0.5 relaxat, 1 normal, 1.5 foarte prudent. */
+  meteoPrudenta: number;
   /** Cât se decontează pentru o spălare a mașinii mici (până la 4 locuri), în RON. */
   spalatorieMicaRon: number;
   /** Cât se decontează pentru o spălare a mașinii mari (peste 4 locuri), în RON. */

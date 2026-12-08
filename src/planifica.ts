@@ -1,16 +1,19 @@
 // Construiește planul de preluare: găsește punctele, calculează duratele și ordinea.
 import { distantaKm, type Loc } from './localitati';
+import { conditiiLa, evalueaza, prognoza, ziua } from './meteo';
+import { orarCursa } from './orarcursa';
 import * as ors from './ors';
 import * as tomtom from './tomtom';
 import {
   ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
 } from './ruta';
-import type { OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Setari } from './types';
+import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Setari } from './types';
 
 const MINIM_NESIGUR = 10;
 const MAXIM_KM = 30;
 
 type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'adresaPornire' | 'punctGranita'>;
+type SetariOrar = SetariRuta & Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePreluare' | 'minuteGranita' | 'meteoActiv' | 'meteoPrudenta'>;
 
 /** Serviciul de rute folosit: TomTom dacă are cheie, altfel openrouteservice, altfel doar estimări. */
 interface Serviciu {
@@ -52,9 +55,10 @@ async function localizeaza(
  */
 export async function planifica(
   rezervari: Rezervare[],
-  setari: SetariRuta,
+  setari: SetariOrar,
   baza: Loc[],
   vechi?: PlanPreluare,
+  cursa?: Cursa,
 ): Promise<PlanPreluare> {
   const serviciu = serviciul(setari);
   // Adresele găsite cu alt serviciu se caută din nou: alt serviciu, alte coordonate.
@@ -88,7 +92,7 @@ export async function planifica(
   const cost = (a: string, b: string) => corectii[cheiePereche(a, b)] ?? durate[cheiePereche(a, b)];
   const ordine = ordineOptima(opriri.map((o) => o.cheie), cost);
 
-  return {
+  const plan: PlanPreluare = {
     opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!),
     durate,
     corectii,
@@ -98,6 +102,84 @@ export async function planifica(
     startAprox: start.aprox,
     startGasit: start.gasit,
   };
+  if (!cursa) return plan;
+  const coord: Record<string, Punct> = { [START]: start.punct, [GRANITA]: granita.punct, [AEROPORT]: AEROPORT_BUD };
+  opriri.forEach((o) => (coord[o.cheie] = o.punct!));
+  return rafineaza(plan, coord, cursa, rezervari, setari, serviciu);
+}
+
+/** „2026-12-08T08:25:00" — ora locală, fără fus: TomTom o ia ca ora de la origine. */
+function localIso(ms: number): string {
+  const d = new Date(ms);
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:00`;
+}
+
+/**
+ * Duratele pentru ora la care se face fiecare porțiune: trafic prezis (TomTom) și meteo (Open-Meteo).
+ * Orele depind de durate și durata de ora la care pleci, deci se repetă de două ori. Porțiunile deja începute (ora a trecut)
+ * folosesc traficul live, care include deja vremea, deci nu li se mai adaugă meteo. Dacă ceva eșuează, rămân duratele obișnuite.
+ */
+export async function rafineaza(
+  plan: PlanPreluare,
+  coord: Record<string, Punct>,
+  cursa: Cursa,
+  rezervari: Rezervare[],
+  setari: SetariOrar,
+  serviciu: Serviciu | undefined,
+): Promise<PlanPreluare> {
+  const cuTraficPrezis = serviciu?.nume === 'tomtom';
+  if ((!cuTraficPrezis && !setari.meteoActiv) || !/^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) return plan;
+  const [an, luna, zi] = cursa.data.split('-').map(Number);
+  const moment = (min: number) => new Date(an, luna - 1, zi, 0, Math.round(min)).getTime();
+  const seq = [START, ...plan.opriri.map((o) => o.cheie), GRANITA, AEROPORT];
+  const baza = plan.durate;
+  const aprox = new Set(plan.opriri.filter((o) => o.aprox).map((o) => o.cheie));
+  if (plan.startAprox) aprox.add(START);
+  const acum = Date.now();
+
+  let curent = plan;
+  for (let pas = 0; pas < 2; pas++) {
+    const orar = orarCursa({ ...cursa, plan: curent }, rezervari, setari).orar;
+    if (!orar) return curent;
+    // Când pleci din fiecare punct: de acasă, după fiecare preluare, din graniță.
+    const plecari = [orar.plecare, ...orar.opriri.map((o) => o.ora + setari.minutePreluare), orar.iesire].map(moment);
+    const viitoare = plecari.filter((t) => t > acum);
+    const zile = viitoare.length ? { dela: ziua(Math.min(...viitoare)), panala: ziua(Math.max(...viitoare) + 6 * 3600_000) } : undefined;
+    const durate = { ...curent.durate };
+    const meteo: NonNullable<PlanPreluare['meteo']> = {};
+    for (let k = 0; k < seq.length - 1; k++) {
+      const [a, b] = [seq[k], seq[k + 1]];
+      const cheie = cheiePereche(a, b);
+      const plecare = plecari[k];
+      const trecut = plecare <= acum;
+      let min = baza[cheie];
+      if (cuTraficPrezis) {
+        try {
+          const d = await tomtom.durataLa(coord[a], coord[b], trecut ? 'acum' : { dateTime: localIso(plecare) }, serviciu!.cheie);
+          if (d !== null) min = d;
+        } catch {
+          /* rămâne durata obișnuită */
+        }
+      }
+      let factor = 0;
+      if (setari.meteoActiv && !trecut && zile) {
+        const [pa, pb] = await Promise.all([prognoza(coord[a], zile.dela, zile.panala), prognoza(coord[b], zile.dela, zile.panala)]);
+        const ca = conditiiLa(pa, plecare);
+        const cb = conditiiLa(pb, plecare + min * 60_000);
+        const ef = [ca && evalueaza(ca, setari.meteoPrudenta), cb && evalueaza(cb, setari.meteoPrudenta)].filter((x) => !!x);
+        const cel = ef.sort((x, y) => y.factor - x.factor)[0];
+        if (cel?.factor) {
+          factor = cel.factor;
+          meteo[cheie] = { factor, motiv: cel.motiv, normal: min };
+        }
+      }
+      const final = Math.round(min * (1 + factor));
+      durate[cheie] = aprox.has(a) || aprox.has(b) ? Math.max(MINIM_NESIGUR, final) : final;
+    }
+    curent = { ...curent, durate, meteo, traficPrezis: cuTraficPrezis };
+  }
+  return curent;
 }
 
 /**

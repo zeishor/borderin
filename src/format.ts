@@ -1,6 +1,7 @@
 import { MONEDE, SIMBOL, zero } from './monede';
 import { sumeDinText } from './parser';
-import type { Cursa, Moneda, MonedaBilet, Plata, Rezervare } from './types';
+import { inRon } from './curs';
+import type { Cursa, Cursuri, Incasat, Moneda, MonedaBilet, Plata, Rezervare } from './types';
 
 export function azi(): string {
   const d = new Date();
@@ -46,11 +47,48 @@ export function optiuniPlata(p: Plata, leiPeEuro = 0): Suma[] {
   return lista;
 }
 
+/** Plățile primite pentru preț, din formatul vechi (o plată) și cel nou (o listă). */
+export const incasariDin = (p: Plata): Incasat[] => [...(p.incasat ? [p.incasat] : []), ...(p.incasari ?? [])];
+
+/** Cât din preț mai e de plătit (0–1). Neachitat și fără nicio plată = 1; „achitat" din mesaj = 0. */
+export function fractieRamasa(p: Plata): number {
+  if (p.stare === 'achitat') return 0;
+  const platit = incasariDin(p).reduce((t, x) => t + (x.acopera ?? 1), 0);
+  return Math.max(0, Math.round((1 - platit) * 1e6) / 1e6);
+}
+
+/** Prețul e plătit complet (sau rămas datorie la firmă): nu mai e nimic de încasat. */
+export const estePlatit = (p: Plata): boolean => !!p.datorie || fractieRamasa(p) <= 0.005;
+
+/** Cât de mult din prețul rezervării acoperă o sumă (0–1+): în aceeași monedă, într-o variantă a prețului (ex. 220 lei) sau după curs. */
+export function acoperire(p: Plata, x: Suma, leiPeEuro: number, cursuri: Cursuri): number | undefined {
+  if (!p.suma) return undefined;
+  if (x.moneda === p.moneda) return x.suma / p.suma;
+  const varianta = optiuniPlata(p, leiPeEuro).find((o) => o.moneda === x.moneda);
+  if (varianta) return x.suma / varianta.suma;
+  const platit = inRon(x.suma, x.moneda, cursuri);
+  const pret = inRon(p.suma, p.moneda, cursuri);
+  return platit === undefined || pret === undefined ? undefined : platit / pret;
+}
+
+/** Ce mai e de plătit, în fiecare variantă a prețului (40 € / 220 lei), după plățile parțiale primite. */
+export function restOptiuni(p: Plata, leiPeEuro = 0): Suma[] {
+  const fr = fractieRamasa(p);
+  return optiuniPlata(p, leiPeEuro).map((o) => ({ suma: Math.round(o.suma * fr * 100) / 100, moneda: o.moneda }));
+}
+
+/** Datoriile clienților față de firmă, pe monede (nu sunt de încasat de șofer). */
+export function datorii(rezervari: Rezervare[]): Totaluri {
+  const total: Totaluri = zero();
+  for (const r of rezervari) if (r.plata.datorie) total[r.plata.datorie.moneda] += r.plata.datorie.suma;
+  return total;
+}
+
 /** Sumele rămase de încasat (rezervări neachitate și neîncasate), separat pe monede. */
 export function deIncasat(rezervari: Rezervare[]): Totaluri {
   const total: Totaluri = zero();
   for (const r of rezervari) {
-    if (r.plata.stare === 'de_incasat' && !r.plata.incasat && r.plata.suma) total[r.plata.moneda] += r.plata.suma;
+    if (r.plata.stare === 'de_incasat' && !r.plata.datorie && r.plata.suma) total[r.plata.moneda] += Math.round(r.plata.suma * fractieRamasa(r.plata) * 100) / 100;
     for (const x of r.plata.extra ?? []) if (!x.incasat) total[x.moneda] += x.suma;
   }
   return total;
@@ -59,7 +97,7 @@ export function deIncasat(rezervari: Rezervare[]): Totaluri {
 function totalPlati(rezervari: Rezervare[], revolut: boolean): Totaluri {
   const total: Totaluri = zero();
   for (const r of rezervari) {
-    for (const x of [r.plata.incasat, ...(r.plata.extra ?? []).map((e) => e.incasat)]) {
+    for (const x of [...incasariDin(r.plata), ...(r.plata.extra ?? []).map((e) => e.incasat)]) {
       if (x && !!x.revolut === revolut) total[x.moneda] += x.suma;
     }
   }

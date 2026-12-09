@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { go } from '../router';
 import { deleteCheltuiala, deleteCursa, newId, saveBilet, saveCheltuiala, saveCursa, saveRezervare, useStore } from '../store';
-import { arePlataIncasata, azi, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
+import { datorii, textBani, fmtSuma, incasariDin, arePlataIncasata, azi, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
 import { Contact } from '../contactbuton';
 import { ButonLipeste } from '../lipeste';
 import { necontactati } from '../contact';
@@ -66,12 +66,23 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
                 <span class="ruta-text">{r.lasare || '?'}</span>
               </span>
             )}
-            {r.plata.stare !== 'achitat' && textDeIncasat([r]) === '—' && textRevolut([r]) !== '—' ? (
-              <span class="pill achitat">Plătit pe Revolut</span>
+            {r.plata.stare === 'achitat' ? (
+              <span class="pill achitat">Achitat</span>
             ) : (
-              <span class={r.plata.stare === 'achitat' ? 'pill achitat' : 'pill de-incasat'}>
-                {r.plata.stare === 'achitat' ? 'Achitat' : `De încasat ${textDeIncasat([r])}`}
-              </span>
+              <>
+                {incasariDin(r.plata).length > 0 && (
+                  <span class="pill achitat">
+                    {[textIncasat([r]) !== '—' && `Încasat ${textIncasat([r])}`, textRevolut([r]) !== '—' && `Revolut ${textRevolut([r])}`].filter(Boolean).join(' · ')}
+                  </span>
+                )}
+                {r.plata.datorie ? (
+                  <span class="pill de-incasat">Datorie la firmă {fmtSuma(r.plata.datorie.suma, r.plata.datorie.moneda)}</span>
+                ) : (
+                  (incasariDin(r.plata).length === 0 || textDeIncasat([r]) !== '—') && (
+                    <span class="pill de-incasat">De încasat {textDeIncasat([r])}</span>
+                  )
+                )}
+              </>
             )}
             {r.plata.stare === 'achitat' && textDeIncasat([r]) !== '—' && (
               <span class="pill de-incasat">Restanță {textDeIncasat([r])}</span>
@@ -324,6 +335,12 @@ export function CursaScreen({ id }: { id: string }) {
         <div class="total">
           <span>Pe Revolut (nu sunt la tine)</span>
           <strong>{textRevolut(ale)}</strong>
+        </div>
+      )}
+      {textBani(datorii(ale)) !== '—' && (
+        <div class="total">
+          <span>Datorii la firmă (nu le încasezi tu)</span>
+          <strong>{textBani(datorii(ale))}</strong>
         </div>
       )}
 

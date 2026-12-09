@@ -204,6 +204,7 @@ a.wa { color: var(--accent); font-weight: 600; text-decoration: none; white-spac
 .actiuni button.revolut { border: 2px solid var(--accent); color: var(--accent); font-weight: 600; }
 .modal button.ales { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .poza.dovada { max-height: 60vh; }
+.btn.dezactivat { opacity: .5; pointer-events: none; }
 .meteo { margin: 0 0 6px; padding: 6px 10px; border-radius: 10px; font-size: .88rem; background: var(--warn-soft); color: var(--warn); }
 
 /* Totaluri */

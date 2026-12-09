@@ -15,6 +15,8 @@ export interface Incasat {
   revolut?: boolean;
   /** Poza dovezii transferului (data URL, micșorată). */
   dovada?: string;
+  /** Cât din prețul rezervării acoperă plata (0–1). Lipsă = tot prețul. Se calculează când o treci, cu cursurile de atunci. */
+  acopera?: number;
 }
 
 /** Sumă restantă pe lângă preț (ex. „încă 50 euro restanți"), de încasat separat. */
@@ -34,8 +36,12 @@ export interface Plata {
   moneda: Moneda;
   /** Prețul așa cum e scris în mesaj, ex. „40 euro / 220 lei". */
   notaPret?: string;
-  /** Ce a plătit efectiv clientul (ex. alege lei în loc de euro), în mână sau pe Revolut. */
+  /** Ce a plătit efectiv clientul (ex. alege lei în loc de euro), în mână sau pe Revolut. Format vechi: o singură plată; vezi `incasari`. */
   incasat?: Incasat;
+  /** Plățile primite, una sau mai multe (cash, Revolut, parțiale, în monede diferite). */
+  incasari?: Incasat[];
+  /** Cât a rămas de plătit la firmă (client vechi): nu mai e de încasat de șofer. */
+  datorie?: { suma: number; moneda: Moneda };
   /** Sume restante peste preț, fiecare cu încasarea ei. */
   extra?: ExtraPlata[];
 }

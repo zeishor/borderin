@@ -75,7 +75,9 @@ function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?:
                     {[textIncasat([r]) !== '—' && `Încasat ${textIncasat([r])}`, textRevolut([r]) !== '—' && `Revolut ${textRevolut([r])}`].filter(Boolean).join(' · ')}
                   </span>
                 )}
-                {r.plata.datorie ? (
+                {r.plata.anulata ? (
+                  <span class="pill achitat">{r.plata.anulata.motiv === 'platit_altfel' ? 'Plătit în alt mod' : 'Nu datorează'}</span>
+                ) : r.plata.datorie ? (
                   <span class="pill de-incasat">Datorie la firmă {fmtSuma(r.plata.datorie.suma, r.plata.datorie.moneda)}</span>
                 ) : (
                   (incasariDin(r.plata).length === 0 || textDeIncasat([r]) !== '—') && (

@@ -54,11 +54,14 @@ export const incasariDin = (p: Plata): Incasat[] => [...(p.incasat ? [p.incasat]
 export function fractieRamasa(p: Plata): number {
   if (p.stare === 'achitat') return 0;
   const platit = incasariDin(p).reduce((t, x) => t + (x.acopera ?? 1), 0);
-  return Math.max(0, Math.round((1 - platit) * 1e6) / 1e6);
+  const ramas = Math.max(0, Math.round((1 - platit) * 1e6) / 1e6);
+  // Diferențele de curs lasă resturi de câțiva bani: sub ~0,5 în moneda prețului (2 lei) nu mai contează.
+  if (p.suma && ramas * p.suma < (p.moneda === 'RON' ? 2 : 0.5)) return 0;
+  return ramas;
 }
 
 /** Prețul e plătit complet (sau rămas datorie la firmă): nu mai e nimic de încasat. */
-export const estePlatit = (p: Plata): boolean => !!p.datorie || fractieRamasa(p) <= 0.005;
+export const estePlatit = (p: Plata): boolean => !!p.datorie || !!p.anulata || fractieRamasa(p) <= 0.005;
 
 /** Cât de mult din prețul rezervării acoperă o sumă (0–1+): în aceeași monedă, într-o variantă a prețului (ex. 220 lei) sau după curs. */
 export function acoperire(p: Plata, x: Suma, leiPeEuro: number, cursuri: Cursuri): number | undefined {
@@ -88,7 +91,7 @@ export function datorii(rezervari: Rezervare[]): Totaluri {
 export function deIncasat(rezervari: Rezervare[]): Totaluri {
   const total: Totaluri = zero();
   for (const r of rezervari) {
-    if (r.plata.stare === 'de_incasat' && !r.plata.datorie && r.plata.suma) total[r.plata.moneda] += Math.round(r.plata.suma * fractieRamasa(r.plata) * 100) / 100;
+    if (r.plata.stare === 'de_incasat' && !r.plata.datorie && !r.plata.anulata && r.plata.suma) total[r.plata.moneda] += Math.round(r.plata.suma * fractieRamasa(r.plata) * 100) / 100;
     for (const x of r.plata.extra ?? []) if (!x.incasat) total[x.moneda] += x.suma;
   }
   return total;

@@ -30,6 +30,8 @@ export interface ExtraPlata {
 
 export interface Plata {
   stare: StarePlata;
+  /** Plata anulată de șofer: pasagerul nu mai datorează nimic șoferului (greșeala dispecerului sau plătit în alt mod). */
+  anulata?: { motiv: 'nu_datoreaza' | 'platit_altfel' };
   /** Cum s-a plătit / se plătește: cash, OP, bancă, factură etc. */
   metoda?: string;
   suma?: number;

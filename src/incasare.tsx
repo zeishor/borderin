@@ -186,6 +186,7 @@ export function Incasare({ r }: { r: Rezervare }) {
   const { plata } = r;
   const { leiPeEuroClient } = useStore().setari;
   const [altaSuma, setAltaSuma] = useState(false);
+  const [anuleaza, setAnuleaza] = useState(false);
 
   const plati = incasariDin(plata);
   const salveaza = (incasari: Incasat[], datorie = plata.datorie) =>
@@ -218,6 +219,12 @@ export function Incasare({ r }: { r: Rezervare }) {
             />
           </div>
         ))}
+      {plata.anulata && (
+        <div class="actiuni">
+          <span class="pill achitat">{plata.anulata.motiv === 'platit_altfel' ? 'Plată anulată: plătit în alt mod' : 'Plată anulată: nu datorează nimic'}</span>
+          <button onClick={() => saveRezervare({ ...r, plata: { ...plata, anulata: undefined } })}>Reia plata</button>
+        </div>
+      )}
       {plata.datorie && (
         <div class="actiuni">
           <span class="pill de-incasat">Datorie la firmă: {fmtSuma(plata.datorie.suma, plata.datorie.moneda)}</span>
@@ -233,6 +240,7 @@ export function Incasare({ r }: { r: Rezervare }) {
           ))}
           <ButonRevolut variante={optiuni.map((o) => ({ ...o, acopera: acopera(o) }))} onPlata={adauga} />
           <button onClick={() => setAltaSuma(true)}>Altă sumă…</button>
+          <button onClick={() => setAnuleaza(true)}>Anulează plata</button>
           {partial && (
             <button
               onClick={() => {
@@ -246,6 +254,23 @@ export function Incasare({ r }: { r: Rezervare }) {
             </button>
           )}
         </div>
+      )}
+      {anuleaza && (
+        <Fereastra titlu="Anulează plata" onClose={() => setAnuleaza(false)}>
+          <p class="muted">Rezervarea nu mai apare ca de încasat. Plățile deja trecute rămân.</p>
+          {([['nu_datoreaza', 'Nu trebuia să plătească (greșeala dispecerului)'], ['platit_altfel', 'A plătit între timp în alt mod']] as const).map(([motiv, text]) => (
+            <button
+              key={motiv}
+              class="btn"
+              onClick={() => {
+                saveRezervare({ ...r, plata: { ...plata, anulata: { motiv } } });
+                setAnuleaza(false);
+              }}
+            >
+              {text}
+            </button>
+          ))}
+        </Fereastra>
       )}
       {altaSuma && <AltaSuma r={r} onClose={() => setAltaSuma(false)} onPlata={adauga} />}
       {(plata.extra ?? []).map((x, i) => {

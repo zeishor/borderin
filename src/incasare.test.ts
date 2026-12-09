@@ -80,4 +80,18 @@ describe('plăți împărțite și parțiale', () => {
     expect(acoperire(plata(), { suma: 20, moneda: 'GBP' }, 5.5, {})).toBeUndefined();
     expect(acoperire({ stare: 'de_incasat', moneda: 'EUR' }, { suma: 20, moneda: 'EUR' }, 5.5, {})).toBeUndefined();
   });
+  it('plata anulată: nu mai e de încasat, iar ce s-a încasat rămâne', () => {
+    const p = plata({ anulata: { motiv: 'nu_datoreaza' } });
+    expect(estePlatit(p)).toBe(true);
+    expect(deIncasat([rez(p)]).EUR).toBe(0);
+    const partial = plata({ incasari: [{ suma: 200, moneda: 'RON', acopera: 0.91 }], anulata: { motiv: 'platit_altfel' } });
+    expect(deIncasat([rez(partial)]).EUR).toBe(0);
+    expect(incasat([rez(partial)]).RON).toBe(200);
+  });
+  it('resturile mici din diferențe de curs nu rămân de încasat', () => {
+    const p = { stare: 'de_incasat' as const, suma: 17, moneda: 'GBP' as const, incasari: [{ suma: 100, moneda: 'RON' as const, acopera: 0.995 }] };
+    expect(estePlatit(p)).toBe(true);
+    expect(deIncasat([rez(p)]).GBP).toBe(0);
+    expect(estePlatit({ ...p, incasari: [{ suma: 100, moneda: 'RON' as const, acopera: 0.9 }] })).toBe(false);
+  });
 });

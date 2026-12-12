@@ -34,11 +34,11 @@ async function localizeaza(
   // O poziție aleasă de șofer pentru această adresă are prioritate.
   const aleasa = memorate?.[cheieAdresa(adresa)];
   if (aleasa) return { punct: { lat: aleasa.lat, lon: aleasa.lon }, aprox: false, gasit: aleasa.eticheta, ales: true };
-  // Coordonate sau link Google Maps în loc de adresă: poziția e deja știută, exactă.
-  const coordonate = coordonateDin(adresa);
-  if (coordonate) return { punct: coordonate, aprox: false, gasit: 'Coordonate din adresă' };
   const localitate = localitateDin(adresa, baza);
   const centru = centruLocalitate(localitate, baza);
+  // Coordonate, link Google Maps sau Plus Code în loc de adresă: poziția e deja știută, exactă (codul scurt se completează cu localitatea).
+  const coordonate = coordonateDin(adresa, centru);
+  if (coordonate) return { punct: coordonate, aprox: false, gasit: 'Coordonate din adresă' };
   const { strada } = stradaSiNumar(adresa, localitate);
   // Fără nume de stradă („Bucovat 56") nu are ce căuta: rămâne centrul satului.
   let gasit = serviciu && strada ? await serviciu.cautaAdresa(interogari(adresa, localitate), localitate, strada) : undefined;

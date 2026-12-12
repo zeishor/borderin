@@ -185,4 +185,26 @@ describe('ordini alternative', () => {
       expect(stradaSiNumar('Arad, Calea Exemplu 5', 'Arad')).toEqual({ strada: 'Calea Exemplu', numar: '5' });
     });
   });
+
+  describe('Plus Code din Google Maps', () => {
+    it('cod complet: centrul zonei', () => {
+      const p = coordonateDin('8GQ3Q63G+F7')!;
+      expect(p.lat).toBeCloseTo(45.7537, 3);
+      expect(p.lon).toBeCloseTo(21.2257, 3);
+      const q = coordonateDin('Mosnita Noua nr.470, 8GQ3P88G+R2 Moșnița Nouă')!;
+      expect(q.lat).toBeCloseTo(45.7171, 3);
+      expect(q.lon).toBeCloseTo(21.325, 3);
+    });
+    it('cod scurt, cu localitatea ca referință', () => {
+      const referinta = { lat: 45.717, lon: 21.325 };
+      const p = coordonateDin('P88G+R2 Moșnița Nouă', referinta)!;
+      expect(p.lat).toBeCloseTo(45.7171, 3);
+      expect(p.lon).toBeCloseTo(21.325, 3);
+      expect(coordonateDin('P88G+R2 Moșnița Nouă')).toBeUndefined();
+    });
+    it('un text obișnuit nu e Plus Code', () => {
+      expect(coordonateDin('Strada Exemplu 12, Arad')).toBeUndefined();
+      expect(coordonateDin('DJ592 470, Moșnița Nouă')).toBeUndefined();
+    });
+  });
 });

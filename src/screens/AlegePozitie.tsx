@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Fereastra } from '../fereastra';
 import { incarcaLocalitati } from '../localitati';
 import { candidatePozitie } from '../planifica';
-import { coordonateDin } from '../ruta';
+import { centruLocalitate, coordonateDin, localitateDin } from '../ruta';
 import { useStore } from '../store';
 import type { Punct } from '../types';
 import { Field } from '../ui';
@@ -18,12 +18,17 @@ export function AlegePozitie(props: { adresa: string; onAlege: (punct: Punct, et
   const [rezultate, setRezultate] = useState<{ lat: number; lon: number; eticheta: string }[] | undefined>();
   const [eroare, setEroare] = useState('');
   const [lipit, setLipit] = useState('');
-  const coordonate = coordonateDin(lipit);
+  const [centru, setCentru] = useState<Punct | undefined>();
+  const coordonate = coordonateDin(lipit, centru);
 
   useEffect(() => {
     let activ = true;
     incarcaLocalitati()
-      .then((baza) => candidatePozitie(props.adresa, setari, baza))
+      .then((baza) => {
+        const l = centruLocalitate(localitateDin(props.adresa, baza), baza);
+        if (activ && l) setCentru({ lat: l.lat, lon: l.lon });
+        return candidatePozitie(props.adresa, setari, baza);
+      })
       .then((r) => activ && setRezultate(r))
       .catch((e) => activ && setEroare(e instanceof Error ? e.message : 'Nu am putut căuta.'));
     return () => {
@@ -52,8 +57,8 @@ export function AlegePozitie(props: { adresa: string; onAlege: (punct: Punct, et
           </div>
         ))}
       </div>
-      <Field label="Sau lipește coordonate / link Google Maps">
-        <input value={lipit} placeholder="45.7537, 21.2257" onInput={(e) => setLipit(e.currentTarget.value)} />
+      <Field label="Sau lipește coordonate, Plus Code sau link Google Maps">
+        <input value={lipit} placeholder="45.7537, 21.2257  sau  9G8F+6X Localitate" onInput={(e) => setLipit(e.currentTarget.value)} />
       </Field>
       {lipit && !coordonate && <p class="muted">Nu recunosc coordonatele. Linkurile scurte (maps.app.goo.gl) nu se pot citi: deschide-le în Maps și copiază coordonatele sau linkul lung.</p>}
       {coordonate && (

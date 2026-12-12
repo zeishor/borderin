@@ -32,6 +32,67 @@ export function drumDin(adresa: string): string | undefined {
   return m ? `${m[1].toUpperCase()}${m[2].toUpperCase()}` : undefined;
 }
 
+const OLC = '23456789CFGHJMPQRVWX';
+const OLC_REZ = [20, 1, 0.05, 0.0025, 0.000125];
+
+/** Centrul zonei unui Plus Code complet (ex. „8FVC9G8F+6X"). */
+function decodeOlc(cod: string): Punct | undefined {
+  const c = cod.toUpperCase().replace('+', '');
+  if (c.length < 8) return undefined;
+  let lat = -90;
+  let lon = -180;
+  let rez = 0;
+  for (let i = 0; i < Math.min(c.length, 10) / 2; i++) {
+    const la = OLC.indexOf(c[2 * i]);
+    const lo = OLC.indexOf(c[2 * i + 1]);
+    if (la < 0 || lo < 0) return undefined;
+    rez = OLC_REZ[i];
+    lat += la * rez;
+    lon += lo * rez;
+  }
+  return { lat: lat + rez / 2, lon: lon + rez / 2 };
+}
+
+/** Primele 8 caractere ale Plus Code-ului unui punct (zona de ~14 m), folosite ca prefix pentru un cod scurt. */
+function encodeOlc8(p: Punct): string {
+  let lat = Math.min(Math.max(p.lat, -90), 90) + 90;
+  let lon = (((p.lon + 180) % 360) + 360) % 360;
+  let cod = '';
+  for (let i = 0; i < 4; i++) {
+    const la = Math.min(19, Math.floor(lat / OLC_REZ[i] + 1e-9));
+    const lo = Math.min(19, Math.floor(lon / OLC_REZ[i] + 1e-9));
+    cod += OLC[la] + OLC[lo];
+    lat -= la * OLC_REZ[i];
+    lon -= lo * OLC_REZ[i];
+  }
+  return cod;
+}
+
+/**
+ * Plus Code-ul din Google Maps: complet („8FVC9G8F+6X") sau scurt („9G8F+6X Moșnița Nouă"); cel scurt are nevoie de un punct
+ * de referință din apropiere (centrul localității) ca să se știe ce zonă e.
+ */
+export function plusCode(text: string, referinta?: Punct): Punct | undefined {
+  const m = text.toUpperCase().match(/(?<![23456789CFGHJMPQRVWX+])([23456789CFGHJMPQRVWX]{2,8})\+([23456789CFGHJMPQRVWX]{2,3})?(?![23456789CFGHJMPQRVWX])/);
+  if (!m) return undefined;
+  const inainte = m[1];
+  if (inainte.length === 8) {
+    const centru = decodeOlc(`${inainte}+${m[2] ?? '22'}`);
+    return centru && plauzibil(centru.lat, centru.lon);
+  }
+  if (!referinta || inainte.length % 2 || inainte.length < 4 || !m[2]) return undefined;
+  const pad = 8 - inainte.length;
+  const zona = decodeOlc(encodeOlc8(referinta).slice(0, pad) + inainte + m[2]);
+  if (!zona) return undefined;
+  const rez = 20 ** (2 - pad / 2);
+  let { lat, lon } = zona;
+  if (referinta.lat + rez / 2 < lat && lat - rez >= -90) lat -= rez;
+  else if (referinta.lat - rez / 2 > lat && lat + rez <= 90) lat += rez;
+  if (referinta.lon + rez / 2 < lon) lon -= rez;
+  else if (referinta.lon - rez / 2 > lon) lon += rez;
+  return plauzibil(lat, lon);
+}
+
 const intre = (x: number, a: number, b: number) => x >= a && x <= b;
 const plauzibil = (lat: number, lon: number): Punct | undefined => (intre(lat, 40, 52) && intre(lon, 14, 32) ? { lat, lon } : undefined);
 
@@ -39,7 +100,7 @@ const plauzibil = (lat: number, lon: number): Punct | undefined => (intre(lat, 4
  * Coordonate scrise în loc de adresă: „45.7537, 21.2257", grade-minute-secunde din Google Maps sau un link Google Maps
  * (…/@45.75,21.22,17z, !3d…!4d…, ?q=45.75,21.22). Linkurile scurte (maps.app.goo.gl) nu se pot citi fără internet-ul lor.
  */
-export function coordonateDin(text: string): Punct | undefined {
+export function coordonateDin(text: string, referinta?: Punct): Punct | undefined {
   const t = text.trim();
   const link =
     t.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) ??
@@ -49,7 +110,8 @@ export function coordonateDin(text: string): Punct | undefined {
   const dms = t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*N[\s,;]*(\d{1,3})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*E/i);
   if (dms) return plauzibil(Number(dms[1]) + Number(dms[2]) / 60 + Number(dms[3]) / 3600, Number(dms[4]) + Number(dms[5]) / 60 + Number(dms[6]) / 3600);
   const simple = t.match(/^(-?\d{1,2}\.\d{3,})\s*[,;]?\s+(-?\d{1,3}\.\d{3,})$/) ?? t.match(/^(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})$/);
-  return simple ? plauzibil(Number(simple[1]), Number(simple[2])) : undefined;
+  if (simple) return plauzibil(Number(simple[1]), Number(simple[2]));
+  return plusCode(t, referinta);
 }
 
 export const cheieAdresa = (adresa: string) => norm(adresa).replace(/[^a-z0-9]+/g, ' ').trim();

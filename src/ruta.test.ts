@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rezervareNoua } from './importa';
 import type { Loc } from './localitati';
 import {
-  AEROPORT, GRANITA, START, calculeazaOrar, cheiePereche, interogare, localitateDin, opririDinRezervari, centruLocalitate, oraDin, ordineOptima, interogari, stradaSiNumar,
+  AEROPORT, GRANITA, START, calculeazaOrar, cheiePereche, interogare, localitateDin, curata, coordonateDin, opririDinRezervari, centruLocalitate, oraDin, ordineOptima, interogari, stradaSiNumar,
 } from './ruta';
 import { alegeRezultat } from './ors';
 import type { PlanPreluare } from './types';
@@ -43,6 +43,7 @@ describe('opriri', () => {
       'Strada Exemplu 7, Timisoara',
       'Exemplu 7, Timisoara',
       'Strada Exemplu, Timisoara',
+      'Str. Exemplu nr. 7, Sc. B, Timisoara',
     ]);
   });
   it('localitate urmată de număr', () => {
@@ -120,5 +121,68 @@ describe('ordini alternative', () => {
   it('fără sau cu prea multe opriri nu propune nimic', () => {
     expect(ordiniAlternative(p({}, ['a']))).toEqual([]);
     expect(ordiniAlternative(p({}, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']))).toEqual([]);
+  });
+  describe('adrese copiate din Google Maps', () => {
+    it('curăță codul poștal, țara, județul și părțile repetate', () => {
+      expect(curata('Strada Exemplu 12, 300001 Timișoara, Timiș, România')).toBe('Strada Exemplu 12, Timișoara, Timiș');
+      expect(curata('Calea Test 5, Arad 310001, Arad, Romania')).toBe('Calea Test 5, Arad');
+      expect(curata('Strada Exemplu 3, Ghiroda, Județul Timiș, România')).toBe('Strada Exemplu 3, Ghiroda');
+      expect(curata('8FVC9G8F+6X Timișoara, România')).toBe('Timișoara');
+    });
+    it('găsește localitatea chiar cu cod poștal în față', () => {
+      expect(localitateDin('Strada Exemplu 12, 310001 Arad, Arad, România', baza)).toBe('Arad');
+      expect(localitateDin('Strada Exemplu 4, 307200 Ghiroda, Timiș, România', baza)).toBe('Ghiroda');
+    });
+    it('strada și numărul, cu interval de numere și abrevieri', () => {
+      expect(stradaSiNumar('Strada Exemplu 12-14, 300001 Timișoara, România', 'Timisoara')).toEqual({ strada: 'Strada Exemplu', numar: '12' });
+      expect(stradaSiNumar('Al. Test 7, Arad', 'Arad')).toEqual({ strada: 'Aleea Test', numar: '7' });
+      expect(stradaSiNumar('Șos. Exemplu 3, Timișoara', 'Timisoara')).toEqual({ strada: 'Șoseaua Exemplu', numar: '3' });
+    });
+    it('variantele de căutare pornesc din adresa curățată, fără cod poștal și țară', () => {
+      const v = interogari('Strada Exemplu 12, 310001 Arad, Arad, România', 'Arad');
+      expect(v[0]).toBe('Strada Exemplu 12, Arad');
+      expect(v.join(' ')).not.toMatch(/310001|România/);
+      // O adresă cu prefix neobișnuit are ca ultimă încercare adresa curățată, așa cum e scrisă.
+      expect(interogari('Timisoara, Str. Exemplu nr. 7, Sc. B', 'Timisoara').at(-1)).toBe('Str. Exemplu nr. 7, Sc. B, Timisoara');
+    });
+    it('coordonate și linkuri Google Maps în loc de adresă', () => {
+      expect(coordonateDin('45.7537, 21.2257')).toEqual({ lat: 45.7537, lon: 21.2257 });
+      expect(coordonateDin('45.7537,21.2257')).toEqual({ lat: 45.7537, lon: 21.2257 });
+      expect(coordonateDin('https://www.google.com/maps/place/Exemplu/@45.7537,21.2257,17z/data=!3m1')).toEqual({ lat: 45.7537, lon: 21.2257 });
+      expect(coordonateDin('https://maps.google.com/?q=45.7537,21.2257')).toEqual({ lat: 45.7537, lon: 21.2257 });
+      expect(coordonateDin('data=!3d45.7537!4d21.2257')).toEqual({ lat: 45.7537, lon: 21.2257 });
+      const dms = coordonateDin('45°45\'13.3"N 21°13\'32.5"E')!;
+      expect(dms.lat).toBeCloseTo(45.7537, 3);
+      expect(dms.lon).toBeCloseTo(21.2257, 3);
+    });
+    it('un număr de casă sau o adresă obișnuită nu sunt coordonate', () => {
+      expect(coordonateDin('Strada Exemplu 12, Timișoara')).toBeUndefined();
+      expect(coordonateDin('12.5, 3.2')).toBeUndefined();
+      expect(coordonateDin('10.123456, 21.2')).toBeUndefined();
+    });
+    it('adresă de sat cu drum județean, cum o scrie Google', () => {
+      const a = 'Mosnita Noua nr.470 (DJ 592), jud. Timis, DJ592 470, 307285 Moșnița Nouă';
+      expect(localitateDin(a, baza.concat(loc('Mosnita Noua')))).toBe('Mosnita Noua');
+      expect(stradaSiNumar(a, 'Mosnita Noua')).toEqual({ strada: 'DJ592', numar: '470' });
+      expect(interogari(a, 'Mosnita Noua')[0]).toBe('DJ592 470, Mosnita Noua');
+    });
+  });
+
+  describe('locuri, nu străzi', () => {
+    const lista = [loc('Timisoara'), loc('Arad'), loc('Mosnita Noua'), { ...loc('Podgoria'), lat: 46.9, lon: 23.5 }];
+    it('numele lipit de localitate', () => {
+      expect(localitateDin('MOTELUTU-MOSNITA NOUA', lista)).toBe('MOSNITA NOUA');
+      expect(stradaSiNumar('MOTELUTU-MOSNITA NOUA', 'MOSNITA NOUA')).toEqual({ strada: 'Strada MOTELUTU' });
+      expect(localitateDin('Podgoria Petrom Arad', lista)).toBe('Arad');
+      expect(stradaSiNumar('Podgoria Petrom Arad', 'Arad')).toEqual({ strada: 'Strada Podgoria Petrom' });
+    });
+    it('părți separate prin virgulă: localitatea apropiată de Timișoara, restul e numele locului', () => {
+      expect(localitateDin('Petrom, Podgoria, Arad', lista)).toBe('Arad');
+      expect(stradaSiNumar('Petrom, Podgoria, Arad', 'Arad')).toEqual({ strada: 'Strada Petrom Podgoria' });
+    });
+    it('adresele obișnuite rămân la fel', () => {
+      expect(localitateDin('Arad, Piața Test, blocul A1', lista)).toBe('Arad');
+      expect(stradaSiNumar('Arad, Calea Exemplu 5', 'Arad')).toEqual({ strada: 'Calea Exemplu', numar: '5' });
+    });
   });
 });

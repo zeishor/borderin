@@ -36,6 +36,16 @@ export function cuvantStrada(strada: string): string {
   return cuvinte.sort((a, b) => b.length - a.length)[0] ?? '';
 }
 
+/** Numele străzii din rezultat se potrivește cu cuvântul căutat; un drum „dj592" se recunoaște și ca „Drumul Județean 592" sau „DJ 592". */
+export function seRecunoaste(campuri: unknown[], cuvant: string): boolean {
+  const texte = campuri.filter((x): x is string => typeof x === 'string').map((x) => norm(x));
+  if (texte.some((x) => x.includes(cuvant))) return true;
+  const drum = cuvant.match(/^(dj|dn|dc|de)(\d+[a-z]?)$/);
+  if (!drum) return false;
+  const tip = { dj: 'judet', dn: 'national', dc: 'comunal', de: 'european' }[drum[1] as 'dj'];
+  return texte.some((x) => x.replace(/\s+/g, '').includes(cuvant) || (new RegExp(`(^|[^a-z0-9])${drum[2]}([^a-z0-9]|$)`).test(x) && x.includes(tip)));
+}
+
 /** Alege din rezultatele serviciului: întâi strada cerută (cu număr dacă se poate), apoi orice din localitate. */
 export function alegeRezultat(features: any[], localitate: string, strada: string): Gasit | undefined {
   const loc = norm(localitate);
@@ -52,7 +62,7 @@ export function alegeRezultat(features: any[], localitate: string, strada: strin
       eticheta: String(pr.label ?? pr.name ?? ''),
       inLocalitate,
       cuNumar: pr.layer === 'address',
-      precis: inLocalitate && ['address', 'street', 'venue'].includes(pr.layer) && !!cuvant && contine([pr.street, pr.name, pr.label], cuvant),
+      precis: inLocalitate && ['address', 'street', 'venue'].includes(pr.layer) && !!cuvant && seRecunoaste([pr.street, pr.name, pr.label], cuvant),
     };
   });
   // Un rezultat din altă localitate e mai rău decât niciunul.

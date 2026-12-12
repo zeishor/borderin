@@ -11,7 +11,46 @@ export const ACASA = 'acasa';
 /** Aeroportul Budapest Liszt Ferenc, terminalul 2. */
 export const AEROPORT_BUD: Punct = { lat: 47.4329, lon: 19.2611 };
 
-const STRADA = /\b(str\.?|strada|b-?dul\.?|bd\.?|bulevardul|calea|aleea|pia[tț]a|bl\.?|blocul|nr\.?)(?=\s|\.|\d|$)/i;
+const STRADA = /\b(str\.?|strada|b-?dul\.?|bd\.?|bulevardul|calea|cal\.|aleea|al\.|pia[tț]a|p-?[tț]a|splaiul|spl\.|intrarea|intr\.|[sș]oseaua|[sș]os\.|drumul|bl\.?|blocul|nr\.?)(?=\s|\.|\d|$)/i;
+
+/**
+ * Adresa curățată de ce adaugă Google Maps sau o copiere din altă aplicație și încurcă căutarea: cod poștal, țară, „Județul …",
+ * Plus Code, observații în paranteză, părți repetate („Arad, Arad").
+ */
+export function curata(adresa: string): string {
+  const faraPlus = adresa.replace(/\([^)]*\)/g, ' ').replace(/(^|[\s,])[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?=[\s,]|$)/g, '$1');
+  const parti = faraPlus
+    .split(',')
+    .map((p) => p.replace(/(?<!\d)\d{6}(?!\d)/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter((p) => p && !/^(rom[aâ]nia|ro)$/i.test(p) && !/^(jude[tț]ul|jude[tț]|jud\.?)\s+/i.test(p));
+  return parti.filter((p, i) => i === 0 || norm(p) !== norm(parti[i - 1])).join(', ');
+}
+
+/** Drumul județean, național sau comunal din adresă („DJ 592" → „DJ592"), dacă e scris. */
+export function drumDin(adresa: string): string | undefined {
+  const m = adresa.match(/(?<![\p{L}\d])(DJ|DN|DC|DE)\s?(\d{1,4}[A-Z]?)(?![\p{L}\d])/iu);
+  return m ? `${m[1].toUpperCase()}${m[2].toUpperCase()}` : undefined;
+}
+
+const intre = (x: number, a: number, b: number) => x >= a && x <= b;
+const plauzibil = (lat: number, lon: number): Punct | undefined => (intre(lat, 40, 52) && intre(lon, 14, 32) ? { lat, lon } : undefined);
+
+/**
+ * Coordonate scrise în loc de adresă: „45.7537, 21.2257", grade-minute-secunde din Google Maps sau un link Google Maps
+ * (…/@45.75,21.22,17z, !3d…!4d…, ?q=45.75,21.22). Linkurile scurte (maps.app.goo.gl) nu se pot citi fără internet-ul lor.
+ */
+export function coordonateDin(text: string): Punct | undefined {
+  const t = text.trim();
+  const link =
+    t.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) ??
+    t.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) ??
+    t.match(/[?&](?:q|ll|query|destination|daddr)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i);
+  if (link) return plauzibil(Number(link[1]), Number(link[2]));
+  const dms = t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*N[\s,;]*(\d{1,3})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*E/i);
+  if (dms) return plauzibil(Number(dms[1]) + Number(dms[2]) / 60 + Number(dms[3]) / 3600, Number(dms[4]) + Number(dms[5]) / 60 + Number(dms[6]) / 3600);
+  const simple = t.match(/^(-?\d{1,2}\.\d{3,})\s*[,;]?\s+(-?\d{1,3}\.\d{3,})$/) ?? t.match(/^(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})$/);
+  return simple ? plauzibil(Number(simple[1]), Number(simple[2])) : undefined;
+}
 
 export const cheieAdresa = (adresa: string) => norm(adresa).replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -44,17 +83,37 @@ export function opririDinRezervari(rezervari: Rezervare[], directie: 'dus' | 're
 }
 
 /** Localitatea unei adrese („Ghiroda, str …" sau „Pecica str. 505"); fără una recunoscută, Timișoara. */
-export function localitateDin(adresa: string, baza: Loc[]): string {
-  for (const parte of adresa.replace(/\([^)]*\)/g, '').split(',')) {
+export function localitateDin(adresaBruta: string, baza: Loc[]): string {
+  const adresa = curata(adresaBruta);
+  const parti = adresa.replace(/\([^)]*\)/g, '').split(',');
+  const parteaCandidat = (parte: string) => {
     const strada = parte.search(STRADA);
-    const candidat = (strada >= 0 ? parte.slice(0, strada) : parte).trim();
-    // „Bucovat 56": localitate urmată de număr.
-    const faraNumar = candidat.replace(/\s+(nr\.?\s*)?\d.*$/i, '');
-    if (faraNumar !== candidat && parte === adresa.split(',')[0] && gaseste(faraNumar, baza)) return faraNumar;
-    if (!candidat || /\d/.test(candidat)) continue;
-    // Prima parte e localitatea; părțile următoare contează doar dacă sunt în bază.
-    if (gaseste(candidat, baza) || (parte === adresa.split(',')[0] && strada !== 0)) return candidat;
+    return { strada, candidat: (strada >= 0 ? parte.slice(0, strada) : parte).trim() };
+  };
+  // 1. „Bucovat 56": prima parte e o localitate urmată de număr.
+  const prima = parteaCandidat(parti[0] ?? '').candidat;
+  const faraNumar = prima.replace(/\s+(nr\.?\s*)?\d.*$/i, '');
+  if (faraNumar !== prima && gaseste(faraNumar, baza)) return faraNumar;
+  // 2. Prima parte (din ordinea scrisă) care e o localitate din bază: „Strada X 5, Arad", dar și „Petrom, Podgoria, Arad".
+  // Dacă sunt mai multe (o zonă cu nume de sat: „Podgoria"), contează cea mai apropiată de Timișoara.
+  const dinBaza = parti
+    .map((parte) => parteaCandidat(parte).candidat)
+    .filter((c) => c && !/\d/.test(c) && gaseste(c, baza))
+    .map((c) => ({ c, km: distantaKm(centruLocalitate(c, baza) ?? CENTRU_TIMISOARA, CENTRU_TIMISOARA) }))
+    .sort((x, y) => x.km - y.km)[0];
+  if (dinBaza) return dinBaza.c;
+  // 3. Localitatea lipită de un nume: „MOTELUTU-MOSNITA NOUA", „Podgoria Petrom Arad" (ultimele 1–3 cuvinte sau după cratimă).
+  for (const parte of parti) {
+    if (STRADA.test(parte) || /\d/.test(parte)) continue;
+    const cuvinte = parte.split(/[\s\-–/]+/).filter(Boolean);
+    for (let n = Math.min(3, cuvinte.length - 1); n >= 1; n--) {
+      const sufix = cuvinte.slice(-n).join(' ');
+      if (gaseste(sufix, baza)) return sufix;
+    }
   }
+  // 4. Prima parte se presupune localitate chiar dacă nu e în bază; fără ea, Timișoara.
+  const { strada, candidat } = parteaCandidat(parti[0] ?? '');
+  if (candidat && !/\d/.test(candidat) && strada !== 0) return candidat;
   return 'Timisoara';
 }
 
@@ -70,7 +129,7 @@ export function centruLocalitate(nume: string, baza: Loc[]): Loc | undefined {
 
 /** Textul de căutat pe hartă: strada întâi, localitatea la urmă, fără observații în paranteză. */
 export function interogare(adresa: string): string {
-  const curat = adresa.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const curat = curata(adresa).replace(/\s+/g, ' ').trim();
   const [prima, ...rest] = curat.split(',').map((x) => x.trim()).filter(Boolean);
   if (rest.length && !STRADA.test(prima) && !/\d/.test(prima)) return `${rest.join(', ')}, ${prima}`;
   return curat;
@@ -80,20 +139,32 @@ export function interogare(adresa: string): string {
  * Strada și numărul dintr-o adresă scrisă de dispecer, fără ce încurcă căutarea pe hartă
  * („nr.", scară, bloc, apartament, observații în paranteză).
  */
-export function stradaSiNumar(adresa: string, localitate: string): { strada: string; numar?: string } {
+export function stradaSiNumar(adresaBruta: string, localitate: string): { strada: string; numar?: string } {
+  const adresa = curata(adresaBruta);
   const parti = adresa
+    // „12-14": numărul de la început (geocodarea nu cunoaște intervalele).
+    .replace(/(\d+[a-z]?)\s*-\s*\d+[a-z]?(?![\p{L}\d])/giu, '$1')
     .replace(/\([^)]*\)/g, ' ')
     .replace(/(?<![\p{L}])(sc(ara)?|bl(oc(ul)?)?|ap(art(ament)?)?|et(aj)?|int(erfon)?)(?![\p{L}])\.?\s*[\p{L}\d]{1,4}(?![\p{L}\d])/giu, ' ')
     .split(',')
     .map((x) => x.replace(/\s+/g, ' ').trim())
+    // „Podgoria Petrom Arad", „MOTELUTU-MOSNITA NOUA": localitatea de la sfârșit nu face parte din nume.
+    .map((x) => (!STRADA.test(x) && norm(x).endsWith(norm(localitate)) && x.length > localitate.length && /[\s\-–/]/.test(x.charAt(x.length - localitate.length - 1)) ? x.slice(0, x.length - localitate.length).replace(/[\s\-–/]+$/, '') : x))
     // Localitatea, singură sau urmată de un număr, nu face parte din stradă.
     .filter((x) => x && norm(x) !== norm(localitate));
   // „Bucovat 56, …": adresă de sat, numărul vine direct după localitate; restul sunt indicații.
   const dupaSat = parti.map((x) => (norm(x).startsWith(`${norm(localitate)} `) ? x.slice(localitate.length).trim() : ''))[0];
-  if (dupaSat && /^(nr\.?\s*)?\d+\s?[a-z]?$/i.test(dupaSat)) return { strada: '', numar: dupaSat.replace(/^nr\.?\s*/i, '') };
+  if (dupaSat && /^(nr\.?\s*)?\d+\s?[a-z]?$/i.test(dupaSat)) {
+    const numarSat = dupaSat.replace(/^nr\.?\s*/i, '');
+    // Google scrie drumul județean sau național ca stradă („DJ592 470"): cu el geocodarea găsește numărul exact.
+    const drum = drumDin(adresaBruta);
+    return { strada: drum ?? '', numar: numarSat };
+  }
   const iStrada = parti.findIndex((x) => STRADA.test(x) && !/^nr(?![\p{L}])/iu.test(x));
   const i = iStrada >= 0 ? iStrada : 0;
   let strada = parti[i] ?? '';
+  // Un loc descris în mai multe părți fără stradă și fără număr („Petrom, Podgoria, Arad"): toate părțile sunt numele lui.
+  if (iStrada < 0 && parti.length > 1 && parti.every((p) => !/\d/.test(p))) strada = parti.join(' ');
   if (norm(strada).startsWith(`${norm(localitate)} `)) strada = strada.slice(localitate.length).trim();
 
   let numar: string | undefined;
@@ -110,6 +181,12 @@ export function stradaSiNumar(adresa: string, localitate: string): { strada: str
   strada = strada
     .replace(/^(?:str\.|str(?![\p{L}])|strada(?![\p{L}]))\s*/iu, 'Strada ')
     .replace(/^(?:b-?dul\.?|bd\.?|b-dul)\s*/i, 'Bulevardul ')
+    .replace(/^al\.\s*/i, 'Aleea ')
+    .replace(/^cal\.\s*/i, 'Calea ')
+    .replace(/^p-?[tț]a\.?\s*/i, 'Piața ')
+    .replace(/^spl\.\s*/i, 'Splaiul ')
+    .replace(/^intr\.\s*/i, 'Intrarea ')
+    .replace(/^[sș]os\.\s*/i, 'Șoseaua ')
     .replace(/[\s.-]+$/, '')
     .trim();
   if (strada && !/^(strada|bulevardul|calea|aleea|pia[tț]a|splaiul|intrarea|[sș]oseaua)(?![\p{L}])/iu.test(strada)) strada = `Strada ${strada}`;
@@ -126,6 +203,10 @@ export function interogari(adresa: string, localitate: string): string[] {
       `${strada}${numar ? ` ${numar}` : ''}, ${localitate}`,
       `${faraPrefix}${numar ? ` ${numar}` : ''}, ${localitate}`,
       `${strada}, ${localitate}`,
+      // Adresa curățată așa cum e scrisă (de ex. copiată din Google Maps), ultima încercare.
+      interogare(adresa),
+      // Adresă de sat cu drum și număr: dacă drumul nu e cunoscut, măcar „sat număr".
+      ...(numar && /^(DJ|DN|DC|DE)\d/.test(strada) ? [`${localitate} ${numar}`] : []),
     ]),
   ];
 }

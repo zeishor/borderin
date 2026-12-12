@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { uitaCacheTomtom } from './cachetomtom';
-import { alegeRezultat, cautaAdresa, durataLa, matrice } from './tomtom';
+import { alegeLoc, alegeRezultat, cautaAdresa, durataLa, matrice } from './tomtom';
 
 const r = (type: string, streetName: string, municipality: string, extra: object = {}) => ({
   type,
@@ -118,3 +118,44 @@ describe('cache TomTom', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('adrese care nu sunt străzi', () => {
+  const poi = (nume: string, adresa: string, extra: object = {}) => ({
+    type: 'POI',
+    position: { lat: 46.17, lon: 21.3 },
+    poi: { name: nume },
+    address: { freeformAddress: adresa, municipality: 'Arad', ...extra },
+  });
+  it('un loc din localitatea cerută, cu toate cuvintele, e precis', () => {
+    const g = alegeLoc([poi('Petrom', 'Strada Test 1, Podgoria, Arad'), poi('Petrom', 'Strada Alta 2, Centru, Arad')], 'Arad', ['podgoria', 'petrom']);
+    expect(g).toMatchObject({ precis: true });
+    expect(g?.eticheta).toContain('Podgoria');
+  });
+  it('mai multe locuri la fel: nu alege la întâmplare', () => {
+    const g = alegeLoc([poi('Petrom', 'Strada A, Arad'), poi('Petrom', 'Strada B, Arad')], 'Arad', ['petrom', 'podgoria']);
+    expect(g?.precis).toBe(false);
+  });
+  it('alt oraș nu contează', () => {
+    expect(alegeLoc([poi('Petrom', 'Strada A, Oradea', { municipality: 'Oradea' })], 'Arad', ['petrom'])).toBeUndefined();
+  });
+  it('„Podgoria Petrom Arad": întâi adresele, apoi căutarea liberă de locuri', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (u: string) => {
+      urls.push(u);
+      return { ok: true, status: 200, json: async () => ({ results: u.includes('/geocode/') ? [] : [poi('Petrom', 'Strada Test 1, Podgoria, Arad')] }) };
+    });
+    const g = await cautaAdresa(['Strada Podgoria Petrom, Arad', 'Podgoria Petrom, Arad'], 'Arad', 'Strada Podgoria Petrom', 'k');
+    expect(g?.precis).toBe(true);
+    expect(urls.some((u) => u.includes('/search/2/search/'))).toBe(true);
+  });
+});
+
+describe('drumuri județene', () => {
+  it('„DJ592" se recunoaște și ca „Drumul Județean 592" sau „DJ 592"', () => {
+    for (const nume of ['DJ592', 'DJ 592', 'Drumul Județean 592']) {
+      expect(alegeRezultat([r('Point Address', nume, 'Moșnița Nouă')], 'Mosnita Noua', 'DJ592')?.precis).toBe(true);
+    }
+    expect(alegeRezultat([r('Point Address', 'DJ593', 'Moșnița Nouă')], 'Mosnita Noua', 'DJ592')?.precis).toBe(false);
+  });
+});
+

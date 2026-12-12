@@ -4,7 +4,7 @@ import { conditiiLa, evalueaza, prognoza, ziua } from './meteo';
 import { orarCursa } from './orarcursa';
 import { rute, type Rute } from './rutare';
 import {
-  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
+  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, coordonateDin, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
 } from './ruta';
 import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Setari } from './types';
 
@@ -30,6 +30,9 @@ async function localizeaza(
   serviciu: Serviciu | undefined,
   baza: Loc[],
 ): Promise<{ punct: Punct; aprox: boolean; gasit?: string }> {
+  // Coordonate sau link Google Maps în loc de adresă: poziția e deja știută, exactă.
+  const coordonate = coordonateDin(adresa);
+  if (coordonate) return { punct: coordonate, aprox: false, gasit: 'Coordonate din adresă' };
   const localitate = localitateDin(adresa, baza);
   const centru = centruLocalitate(localitate, baza);
   const { strada } = stradaSiNumar(adresa, localitate);

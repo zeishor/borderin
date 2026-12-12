@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { uitaCacheTomtom } from './cachetomtom';
-import { alegeLoc, alegeRezultat, cautaAdresa, durataLa, matrice } from './tomtom';
+import { alegeLoc, alegeRezultat, candidate, cautaAdresa, durataLa, matrice, seRegaseste } from './tomtom';
 
 const r = (type: string, streetName: string, municipality: string, extra: object = {}) => ({
   type,
@@ -156,6 +156,42 @@ describe('drumuri județene', () => {
       expect(alegeRezultat([r('Point Address', nume, 'Moșnița Nouă')], 'Mosnita Noua', 'DJ592')?.precis).toBe(true);
     }
     expect(alegeRezultat([r('Point Address', 'DJ593', 'Moșnița Nouă')], 'Mosnita Noua', 'DJ592')?.precis).toBe(false);
+  });
+});
+
+describe('locuri cu nume scris greșit', () => {
+  const poi = (nume: string, adresa: string) => ({ type: 'POI', position: { lat: 45.7, lon: 21.3 }, poi: { name: nume }, address: { freeformAddress: adresa, municipality: 'Moșnița Nouă' } });
+  it('„motelutu" găsește „Motelul Tu"', () => {
+    expect(seRegaseste('motelutu', 'motelul tu mosnita noua')).toBe(true);
+    expect(seRegaseste('petrom', 'omv strada test')).toBe(false);
+    const g = alegeLoc([poi('Motelul Tu', 'DJ592 470, Moșnița Nouă'), poi('Benzinărie', 'DJ592 1, Moșnița Nouă')], 'Mosnita Noua', ['motelutu']);
+    expect(g).toMatchObject({ precis: true });
+    expect(g?.eticheta).toContain('Motelul Tu');
+  });
+  it('căutarea liberă cere toleranță la greșeli', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (u: string) => {
+      urls.push(u);
+      return { ok: true, status: 200, json: async () => ({ results: [] }) };
+    });
+    await cautaAdresa(['Strada Motelutu, Mosnita Noua'], 'Mosnita Noua', 'Strada Motelutu', 'k');
+    expect(urls.find((u) => u.includes('/search/2/search/'))).toContain('maxFuzzyLevel=3');
+  });
+});
+
+describe('lista de rezultate pentru alegere', () => {
+  it('adrese și locuri, din localitatea cerută întâi, fără dubluri', async () => {
+    vi.stubGlobal('fetch', async (u: string) => {
+      const adresa = (lat: number, mun: string) => ({ type: 'Point Address', position: { lat, lon: 21.3 }, address: { freeformAddress: `DJ592 ${lat}, ${mun}`, municipality: mun } });
+      const loc = { type: 'POI', position: { lat: 45.71, lon: 21.3 }, poi: { name: 'Motelul Tu' }, address: { freeformAddress: 'DJ592 470, Moșnița Nouă', municipality: 'Moșnița Nouă' } };
+      const rezultate = u.includes('/geocode/') ? [adresa(45.9, 'Alt Sat'), adresa(45.7, 'Moșnița Nouă')] : [loc, adresa(45.7, 'Moșnița Nouă')];
+      return { ok: true, status: 200, json: async () => ({ results: rezultate }) };
+    });
+    const l = await candidate(['Strada Motelutu, Mosnita Noua'], 'Mosnita Noua', 'Strada Motelutu', 'k');
+    expect(l.length).toBe(3);
+    expect(l[0].eticheta).toContain('Moșnița Nouă');
+    expect(l.map((x) => x.eticheta).some((e) => e.startsWith('Motelul Tu'))).toBe(true);
+    expect(l[l.length - 1].eticheta).toContain('Alt Sat');
   });
 });
 

@@ -110,6 +110,8 @@ export interface OprirePlan {
   aprox?: boolean;
   /** Ce a găsit serviciul de hărți pentru adresă. */
   gasit?: string;
+  /** Poziția a fost aleasă de șofer (dintre rezultate sau din coordonate), nu găsită automat. */
+  ales?: boolean;
 }
 
 /** Ordinea de lăsare la retur: de la aeroportul din Budapesta, prin toate adresele, până acasă. */
@@ -225,6 +227,8 @@ export interface Setari {
   mapboxCheie?: string;
   /** Cheia TomTom (gratuită): adrese mai bune și durate cu trafic. Dacă există, are prioritate față de openrouteservice. */
   tomtomCheie: string;
+  /** Pozițiile alese de șofer pentru adrese greu de găsit, după adresa normalizată: se refolosesc la orice cursă. */
+  pozitiiAdrese?: Record<string, { lat: number; lon: number; eticheta?: string }>;
   /** Ține cont de prognoza meteo la durata drumurilor. */
   meteoActiv: boolean;
   /** Cât de prudent estimezi vremea: 0.5 relaxat, 1 normal, 1.5 foarte prudent. */

@@ -61,6 +61,24 @@ export function alegeRezultat(rezultate: any[], localitate: string, strada: stri
   return bun && { lat: bun.lat, lon: bun.lon, precis: bun.precis, eticheta: bun.eticheta };
 }
 
+/** Numărul de modificări (litere puse, șterse sau schimbate) între două cuvinte. */
+function editare(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Cuvântul căutat apare în text, chiar cu greșeli de scriere („motelutu" ~ „motelul"): același început de cinci litere sau cel mult 1–2 litere diferite. */
+export function seRegaseste(cuvant: string, text: string): boolean {
+  return text.split(/[^a-z0-9]+/).some(
+    (w) => w === cuvant || w.includes(cuvant) || (cuvant.length >= 5 && w.length >= 4 && (w.startsWith(cuvant.slice(0, 5)) || editare(cuvant, w) <= (cuvant.length >= 8 ? 2 : 1))),
+  );
+}
+
 /**
  * Alege un loc (benzinărie, magazin, stație) din rezultatele căutării libere: doar din localitatea cerută. E „precis" numai dacă
  * numele sau adresa lui conțin toate cuvintele căutate („Petrom" și „Podgoria"); altfel, dacă sunt mai multe, nu se alege la întâmplare.
@@ -73,7 +91,7 @@ export function alegeLoc(rezultate: any[], localitate: string, cuvinte: string[]
       const a = f.address ?? {};
       const text = norm([f.poi?.name, ...(f.poi?.brands ?? []).map((b: any) => b.name), a.freeformAddress, a.municipalitySubdivision, a.localName].filter((x) => typeof x === 'string').join(' '));
       const inLocalitate = [a.municipality, a.localName, a.freeformAddress].some((x) => typeof x === 'string' && norm(x).includes(loc));
-      return { f, inLocalitate, potrivite: cuvinte.filter((c) => text.includes(c)).length };
+      return { f, inLocalitate, potrivite: cuvinte.filter((c) => seRegaseste(c, text)).length };
     })
     .filter((x) => x.inLocalitate && x.potrivite > 0)
     .sort((x, y) => y.potrivite - x.potrivite);
@@ -81,6 +99,34 @@ export function alegeLoc(rezultate: any[], localitate: string, cuvinte: string[]
   if (!cel) return undefined;
   const precis = cel.potrivite === cuvinte.length && lista.filter((x) => x.potrivite === cel.potrivite).length === 1;
   return { lat: cel.f.position.lat, lon: cel.f.position.lon, precis, eticheta: `${cel.f.poi?.name ?? ''}, ${cel.f.address?.freeformAddress ?? ''}`.replace(/^, /, '') };
+}
+
+/** Rezultatele posibile pentru o adresă (adrese și locuri), ca șoferul să aleagă pe cel corect: cele din localitatea cerută întâi, fără dubluri. */
+export async function candidate(variante: string[], localitate: string, strada: string, cheie: string): Promise<Gasit[]> {
+  const loc = norm(localitate);
+  const vazute = new Set<string>();
+  const lista: { g: Gasit; inLocalitate: boolean }[] = [];
+  const adauga = (f: any) => {
+    if (!f.position) return;
+    const cheiePoz = `${f.position.lat.toFixed(4)},${f.position.lon.toFixed(4)}`;
+    if (vazute.has(cheiePoz)) return;
+    vazute.add(cheiePoz);
+    const a = f.address ?? {};
+    const inLocalitate = [a.municipality, a.localName, a.freeformAddress].some((x) => typeof x === 'string' && norm(x).includes(loc));
+    const nume = f.poi?.name ? `${f.poi.name} · ` : '';
+    lista.push({ g: { lat: f.position.lat, lon: f.position.lon, precis: false, eticheta: `${nume}${a.freeformAddress ?? ''}`.trim() }, inLocalitate });
+  };
+  for (const text of variante.slice(0, 2)) {
+    const p = new URLSearchParams({ key: cheie, countrySet: 'RO', lat: '45.75', lon: '21.23', limit: '5' });
+    for (const f of (await cere(`${BAZA}/search/2/geocode/${encodeURIComponent(text)}.json?${p}`)).results ?? []) adauga(f);
+  }
+  const cuvinte = norm(strada).replace(/^(strada|bulevardul|calea|aleea|piata|splaiul|intrarea|soseaua)\s+/, '').split(/[^a-z0-9]+/).filter((c) => c.length >= 3);
+  if (cuvinte.length) {
+    const p = new URLSearchParams({ key: cheie, countrySet: 'RO', lat: '45.75', lon: '21.23', limit: '10', typeahead: 'false', minFuzzyLevel: '1', maxFuzzyLevel: '3' });
+    for (const f of (await cere(`${BAZA}/search/2/search/${encodeURIComponent(`${cuvinte.join(' ')} ${localitate}`)}.json?${p}`)).results ?? []) adauga(f);
+  }
+  const bune = lista.filter((x) => x.inLocalitate);
+  return (bune.length ? [...bune, ...lista.filter((x) => !x.inLocalitate)] : lista).slice(0, 8).map((x) => x.g);
 }
 
 /** Caută o adresă în România, încercând variantele pe rând până găsește strada. */
@@ -102,7 +148,8 @@ export async function cautaAdresa(variante: string[], localitate: string, strada
   // Niciun rezultat precis: poate nu e o stradă, ci un loc („Podgoria Petrom, Arad"): căutare liberă, cu locurile de interes.
   const cuvinte = norm(strada).replace(/^(strada|bulevardul|calea|aleea|piata|splaiul|intrarea|soseaua)\s+/, '').split(/[^a-z0-9]+/).filter((c) => c.length >= 3);
   if (!rezerva?.precis && cuvinte.length) {
-    const p = new URLSearchParams({ key: cheie, countrySet: 'RO', lat: '45.75', lon: '21.23', limit: '15', typeahead: 'false' });
+    // Greșelile de scriere din numele locurilor se tolerează (nivelul de fuzzy până la 3 din 4).
+    const p = new URLSearchParams({ key: cheie, countrySet: 'RO', lat: '45.75', lon: '21.23', limit: '15', typeahead: 'false', minFuzzyLevel: '1', maxFuzzyLevel: '3' });
     const j = await cere(`${BAZA}/search/2/search/${encodeURIComponent(`${cuvinte.join(' ')} ${localitate}`)}.json?${p}`);
     const loc = alegeLoc(j.results ?? [], localitate, cuvinte);
     if (loc) rezerva = loc.precis || !rezerva ? loc : rezerva;

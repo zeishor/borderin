@@ -1,3 +1,5 @@
+import { coordonateDin } from './ruta';
+
 export type Navigatie = 'google' | 'waze';
 
 export const NAVIGATII: { id: Navigatie; nume: string }[] = [
@@ -46,7 +48,9 @@ export function interogare(loc: string): string {
 }
 
 export function linkNavigatie(loc: string, nav: Navigatie = navigatieAleasa()): string | undefined {
-  const q = interogare(loc.trim());
+  // Coordonate (poziție aleasă de șofer): se navighează exact acolo.
+  const c = coordonateDin(loc);
+  const q = c ? `${c.lat},${c.lon}` : interogare(loc.trim());
   if (!q) return undefined;
   const e = encodeURIComponent(q);
   return nav === 'waze'

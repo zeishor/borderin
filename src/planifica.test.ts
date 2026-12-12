@@ -3,11 +3,11 @@ import { uitaCacheTomtom } from './cachetomtom';
 import { uitaKvota } from './kvota';
 import { rute } from './rutare';
 import { uitaPrognozele } from './meteo';
-import { rafineaza, reaplica } from './planifica';
+import { planifica, rafineaza, reaplica } from './planifica';
 import { AEROPORT, GRANITA, START, cheiePereche } from './ruta';
 import type { Cursa, PlanPreluare, Rezervare } from './types';
 
-const setari = { orsCheie: '', tomtomCheie: 'k', adresaPornire: '', punctGranita: '', diferentaFusOre: 1, oreInainteZbor: 2, minutePreluare: 5, minuteGranita: 20, meteoActiv: true, meteoPrudenta: 1 };
+const setari = { orsCheie: '', tomtomCheie: 'k', adresaPornire: '', punctGranita: 'Nadlac', diferentaFusOre: 1, oreInainteZbor: 2, minutePreluare: 5, minuteGranita: 20, meteoActiv: true, meteoPrudenta: 1 };
 const chei = [START, 'a', GRANITA, AEROPORT];
 const durate: Record<string, number> = {};
 chei.forEach((x) => chei.forEach((y) => x !== y && (durate[cheiePereche(x, y)] = 20)));
@@ -105,3 +105,24 @@ describe('după mutarea unei opriri', () => {
     expect(r.durate[cheiePereche(START, 'a')]).toBe(20);
   });
 });
+
+describe('poziții alese de șofer', () => {
+  it('o poziție memorată pentru adresă are prioritate și nu se mai caută pe hartă', async () => {
+    const fetch = vi.fn(async (_u: string, init?: { body: string }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [], data: init ? [{ originIndex: 0, destinationIndex: 0, routeSummary: { travelTimeInSeconds: 600 } }] : [] }),
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const rezervare = { directie: 'dus', ora: '18:00', zbor: 'FR1', preluare: 'MOTELUTU-MOSNITA NOUA', nume: 'A', pasageri: 1, telefoane: [] } as unknown as Rezervare;
+    const l = (nume: string, lat: number, lon: number) => ({ nume, ascii: nume, judet: '', lat, lon, pop: 1 });
+    const baza = [l('Mosnita Noua', 45.7, 21.3), l('Timisoara', 45.75, 21.23), l('Nadlac', 46.17, 20.75)];
+    const memorat = { 'motelutu mosnita noua': { lat: 45.71, lon: 21.31, eticheta: 'Motelul Tu' } };
+    const p = await planifica([rezervare], { ...setari, adresaPornire: '', punctGranita: 'Nadlac', pozitiiAdrese: memorat } as never, baza);
+    const oprire = p.opriri[0];
+    expect(oprire).toMatchObject({ aprox: false, ales: true, gasit: 'Motelul Tu', punct: { lat: 45.71, lon: 21.31 } });
+    // Nicio căutare de adresă pentru ea (doar pentru punctul de plecare și graniță).
+    expect(fetch.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('MOTELUTU') || u.includes('Motelutu')).length).toBe(0);
+  });
+});
+

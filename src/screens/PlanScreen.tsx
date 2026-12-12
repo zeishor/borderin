@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
-import { saveCursa, saveRezervare, useStore } from '../store';
+import { saveCursa, saveRezervare, saveSetari, useStore } from '../store';
+import { AlegePozitie } from './AlegePozitie';
 import { Field, Screen } from '../ui';
 import { fmtData } from '../format';
 import { incarcaLocalitati } from '../localitati';
@@ -9,14 +10,15 @@ import { ButonCircuit } from '../navcircuit';
 import { orarCursa } from '../orarcursa';
 import { planifica, reaplica } from '../planifica';
 import {
-  AEROPORT, GRANITA, START, cheiePereche, durata, opririDinRezervari, oraDin, ordiniAlternative,
+  AEROPORT, GRANITA, START, cheieAdresa, cheiePereche, durata, opririDinRezervari, oraDin, ordiniAlternative,
 } from '../ruta';
-import type { PlanPreluare } from '../types';
+import type { PlanPreluare, Punct } from '../types';
 
 export function PlanScreen({ id }: { id: string }) {
   const { curse, rezervari, setari } = useStore();
   const [lucreaza, setLucreaza] = useState(false);
   const [eroare, setEroare] = useState('');
+  const [alegePentru, setAlegePentru] = useState<string | undefined>();
   const cursa = curse.find((c) => c.id === id);
   if (!cursa) return <Screen title="Plan de preluare" backTo="/"><p class="empty">Cursa nu există.</p></Screen>;
 
@@ -85,6 +87,15 @@ export function PlanScreen({ id }: { id: string }) {
     } finally {
       setLucreaza(false);
     }
+  }
+
+  /** Poziția aleasă de șofer pentru o oprire: se ține minte pentru adresa ei și se recalculează duratele. */
+  async function alegePozitia(cheie: string, punct: Punct, eticheta?: string) {
+    const oprire = plan!.opriri.find((o) => o.cheie === cheie);
+    if (!oprire) return;
+    setAlegePentru(undefined);
+    await saveSetari({ ...setari, pozitiiAdrese: { ...setari.pozitiiAdrese, [cheieAdresa(oprire.adresa)]: { ...punct, eticheta } } });
+    await seteazaOrdine(plan!.opriri.map((o) => (o.cheie === cheie ? { ...o, punct, aprox: false, gasit: eticheta, ales: true } : o)));
   }
 
   /** Durata unui drum, cu posibilitatea de a o corecta. Funcție, nu componentă: câmpul nu se recreează. */
@@ -223,6 +234,7 @@ export function PlanScreen({ id }: { id: string }) {
                   </div>
                   <span class="muted">{o.adresa}</span>
                   {o.aprox && <span class="chip aprox">⚠ poziție aproximativă</span>}
+                  {o.ales && <span class="chip">📍 poziție aleasă de tine</span>}
                   {!plan.estimat && (
                     <span class="muted gasit">{o.gasit ? `Găsit pe hartă: ${o.gasit}` : 'Negăsit pe hartă: folosesc centrul localității.'}</span>
                   )}
@@ -232,9 +244,14 @@ export function PlanScreen({ id }: { id: string }) {
                         💬 Anunță ora
                       </a>
                     )}
-                    <a class="wa" href={linkNavigatie(o.adresa)} target="_blank" rel="noopener">
+                    <a class="wa" href={linkNavigatie(o.punct && !o.aprox ? `${o.punct.lat}, ${o.punct.lon}` : o.adresa)} target="_blank" rel="noopener">
                       🧭 Navighează
                     </a>
+                    {!plan.estimat && (
+                      <button disabled={lucreaza} onClick={() => setAlegePentru(o.cheie)}>
+                        📍 {o.aprox ? 'Alege poziția' : 'Schimbă poziția'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -296,6 +313,13 @@ export function PlanScreen({ id }: { id: string }) {
 
           <ButonCircuit plan={plan} rezervari={ale} />
         </>
+      )}
+      {alegePentru && plan?.opriri.find((o) => o.cheie === alegePentru) && (
+        <AlegePozitie
+          adresa={plan.opriri.find((o) => o.cheie === alegePentru)!.adresa}
+          onAlege={(p, e) => void alegePozitia(alegePentru, p, e)}
+          onClose={() => setAlegePentru(undefined)}
+        />
       )}
     </Screen>
   );

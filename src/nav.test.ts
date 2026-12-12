@@ -6,6 +6,10 @@ describe('nav', () => {
     expect(locuri('Str. A 5, Arad (Ion) + Str. B 2, Lugoj (Ana)')).toEqual(['Str. A 5, Arad', 'Str. B 2, Lugoj']);
     expect(locuri(undefined)).toEqual([]);
   });
+  it('poziție aleasă (coordonate): se navighează exact acolo', () => {
+    expect(linkNavigatie('45.7537, 21.2257', 'google')).toBe('https://www.google.com/maps/dir/?api=1&destination=45.7537%2C21.2257');
+    expect(linkNavigatie('45.7537, 21.2257', 'waze')).toBe('https://waze.com/ul?q=45.7537%2C21.2257&navigate=yes');
+  });
   it('link Google și Waze', () => {
     expect(linkNavigatie('Str. A 5, Arad', 'google')).toBe(
       'https://www.google.com/maps/dir/?api=1&destination=Str.%20A%205%2C%20Arad',

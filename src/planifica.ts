@@ -4,14 +4,14 @@ import { conditiiLa, evalueaza, prognoza, ziua } from './meteo';
 import { orarCursa } from './orarcursa';
 import { rute, type Rute } from './rutare';
 import {
-  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, coordonateDin, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
+  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, cheieAdresa, centruLocalitate, cheiePereche, coordonateDin, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
 } from './ruta';
 import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Setari } from './types';
 
 const MINIM_NESIGUR = 10;
 const MAXIM_KM = 30;
 
-type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'adresaPornire' | 'punctGranita'>;
+type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'pozitiiAdrese' | 'adresaPornire' | 'punctGranita'>;
 type SetariOrar = SetariRuta & Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePreluare' | 'minuteGranita' | 'meteoActiv' | 'meteoPrudenta'>;
 
 /** Serviciile de rute (TomTom, Mapbox, openrouteservice) care lucrează împreună; fără nicio cheie, doar estimări. */
@@ -29,7 +29,11 @@ async function localizeaza(
   adresa: string,
   serviciu: Serviciu | undefined,
   baza: Loc[],
-): Promise<{ punct: Punct; aprox: boolean; gasit?: string }> {
+  memorate?: Setari['pozitiiAdrese'],
+): Promise<{ punct: Punct; aprox: boolean; gasit?: string; ales?: boolean }> {
+  // O poziție aleasă de șofer pentru această adresă are prioritate.
+  const aleasa = memorate?.[cheieAdresa(adresa)];
+  if (aleasa) return { punct: { lat: aleasa.lat, lon: aleasa.lon }, aprox: false, gasit: aleasa.eticheta, ales: true };
   // Coordonate sau link Google Maps în loc de adresă: poziția e deja știută, exactă.
   const coordonate = coordonateDin(adresa);
   if (coordonate) return { punct: coordonate, aprox: false, gasit: 'Coordonate din adresă' };
@@ -64,8 +68,8 @@ export async function planifica(
   const opriri: OprirePlan[] = [];
   for (const o of opririDinRezervari(rezervari)) {
     const stiuta = pastrez ? vechi?.opriri.find((x) => x.cheie === o.cheie) : undefined;
-    if (stiuta?.punct && !stiuta.aprox) opriri.push({ ...o, punct: stiuta.punct, aprox: false, gasit: stiuta.gasit });
-    else opriri.push({ ...o, ...(await localizeaza(o.adresa, serviciu, baza)) });
+    if (!setari.pozitiiAdrese?.[o.cheie] && stiuta?.punct && !stiuta.aprox) opriri.push({ ...o, punct: stiuta.punct, aprox: false, gasit: stiuta.gasit });
+    else opriri.push({ ...o, ...(await localizeaza(o.adresa, serviciu, baza, setari.pozitiiAdrese)) });
   }
   if (!opriri.length) throw new Error('Nicio rezervare de dus cu adresă de preluare.');
 
@@ -231,8 +235,8 @@ export async function planificaRetur(rezervari: Rezervare[], setari: SetariRuta,
   const opriri: OprirePlan[] = [];
   for (const o of opririDinRezervari(rezervari, 'retur')) {
     const stiuta = pastrez ? vechi?.opriri.find((x) => x.cheie === o.cheie) : undefined;
-    if (stiuta?.punct && !stiuta.aprox) opriri.push({ ...o, punct: stiuta.punct, aprox: false, gasit: stiuta.gasit });
-    else opriri.push({ ...o, ...(await localizeaza(o.adresa, serviciu, baza)) });
+    if (!setari.pozitiiAdrese?.[o.cheie] && stiuta?.punct && !stiuta.aprox) opriri.push({ ...o, punct: stiuta.punct, aprox: false, gasit: stiuta.gasit });
+    else opriri.push({ ...o, ...(await localizeaza(o.adresa, serviciu, baza, setari.pozitiiAdrese)) });
   }
   if (!opriri.length) throw new Error('Nicio rezervare de retur cu adresă de lăsare.');
 
@@ -251,4 +255,13 @@ export async function planificaRetur(rezervari: Rezervare[], setari: SetariRuta,
   );
   const ordine = ordineOptima(opriri.map((o) => o.cheie), (a, b) => durate[cheiePereche(a, b)], START, ACASA);
   return cuAvertizari({ opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, estimat: !serviciu || !m, sursa: serviciu?.nume }, serviciu);
+}
+
+/** Rezultatele posibile pentru o adresă (adrese și locuri), ca șoferul să aleagă poziția corectă. */
+export async function candidatePozitie(adresa: string, setari: SetariRuta, baza: Loc[]) {
+  const serviciu = serviciul(setari);
+  if (!serviciu) throw new Error('Pentru lista de rezultate e nevoie de o cheie TomTom (Setări → Chei).');
+  const localitate = localitateDin(adresa, baza);
+  const { strada } = stradaSiNumar(adresa, localitate);
+  return serviciu.candidate(interogari(adresa, localitate), localitate, strada || adresa);
 }

@@ -27,6 +27,8 @@ export interface Rute {
   /** Ce nu a mers și s-a ocolit (cotă epuizată, cheie greșită, eroare), de arătat șoferului. */
   probleme: Set<string>;
   cautaAdresa: (variante: string[], localitate: string, strada: string) => Promise<ors.Gasit | undefined>;
+  /** Rezultatele posibile pentru o adresă, ca șoferul să aleagă (doar TomTom). */
+  candidate: (variante: string[], localitate: string, strada: string) => Promise<ors.Gasit[]>;
   matrice: (puncte: Punct[]) => Promise<Matrice>;
   matriceLa: (puncte: Punct[], cand: Cand) => Promise<Matrice>;
   durataLa: (a: Punct, b: Punct, cand: Cand) => Promise<number | null>;
@@ -87,6 +89,10 @@ export function rute(chei: Chei): Rute | undefined {
       if (orsK) v.push({ f: 'ors', cost: 0, ruleaza: () => ors.cautaAdresa(variante, localitate, strada, orsK) });
       // Fără niciun serviciu de adrese, rămâne centrul localității (marcat aproximativ).
       return v.length ? incearca(v, probleme).catch(() => undefined) : undefined;
+    },
+    candidate(variante, localitate, strada) {
+      if (!tt) return Promise.reject(new EroareRuta('Pentru lista de rezultate e nevoie de cheia TomTom.', 'cheie'));
+      return incearca([{ f: 'tomtom', cost: 3, ruleaza: () => tomtom.candidate(variante, localitate, strada, tt) }], probleme);
     },
     matrice(puncte) {
       const n = puncte.length;

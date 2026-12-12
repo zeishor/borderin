@@ -1,4 +1,5 @@
 // openrouteservice (HeiGIT): căutarea adreselor și duratele dintre ele. Se trimit doar adrese, fără nume sau telefoane.
+import { EroareRuta } from './eroareruta';
 import { norm } from './preturi';
 import type { Punct } from './types';
 
@@ -14,11 +15,11 @@ async function cere(url: string, cheie: string, corp?: unknown): Promise<any> {
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new Error('Nu am putut contacta openrouteservice (fără internet?).');
+    throw new EroareRuta('Nu am putut contacta openrouteservice (fără internet?).', 'retea');
   }
-  if (r.status === 401 || r.status === 403) throw new Error('Cheia openrouteservice nu e acceptată. Verific-o în Setări.');
-  if (r.status === 429) throw new Error('Limita gratuită openrouteservice a fost atinsă. Încearcă mai târziu.');
-  if (!r.ok) throw new Error(`openrouteservice a răspuns cu eroarea ${r.status}.`);
+  if (r.status === 401 || r.status === 403) throw new EroareRuta('Cheia openrouteservice nu e acceptată. Verific-o în Setări.', 'cheie');
+  if (r.status === 429) throw new EroareRuta('Limita gratuită openrouteservice a fost atinsă. Încearcă mai târziu.', 'pauza');
+  if (!r.ok) throw new EroareRuta(`openrouteservice a răspuns cu eroarea ${r.status}.`, 'alta');
   return r.json();
 }
 

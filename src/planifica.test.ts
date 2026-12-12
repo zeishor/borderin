@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { uitaCacheTomtom } from './cachetomtom';
+import { uitaKvota } from './kvota';
+import { rute } from './rutare';
 import { uitaPrognozele } from './meteo';
 import { rafineaza, reaplica } from './planifica';
 import { AEROPORT, GRANITA, START, cheiePereche } from './ruta';
@@ -32,6 +35,10 @@ function simuleaza(vreme: object | null) {
   });
   return matrice;
 }
+beforeEach(() => {
+  uitaCacheTomtom();
+  uitaKvota();
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   uitaPrognozele();
@@ -40,7 +47,7 @@ afterEach(() => {
 describe('durate prezise cu trafic și meteo', () => {
   it('TomTom dă durata la ora fiecărei porțiuni (în viitor, trafic istoric)', async () => {
     const opt = simuleaza({ temp: 12, precip: 0, cod: 1 });
-    const r = await rafineaza(plan, coord, cursa, rez, setari, { nume: 'tomtom', cheie: 'k' } as never);
+    const r = await rafineaza(plan, coord, cursa, rez, setari, rute({ tomtomCheie: 'k' }));
     // porțiunile traseului: de acasă la A, de la A la graniță, de la graniță la aeroport
     expect([[START, 'a'], ['a', GRANITA], [GRANITA, AEROPORT]].map(([x, y]) => r.durate[cheiePereche(x, y)])).toEqual([30, 30, 30]);
     expect(opt.length).toBeGreaterThan(0);
@@ -51,21 +58,21 @@ describe('durate prezise cu trafic și meteo', () => {
   });
   it('polei: duratele cresc cu 30% și planul spune de ce; baza rămâne la dispoziție', async () => {
     simuleaza({ temp: 0, precip: 0.3, cod: 51 });
-    const r = await rafineaza(plan, coord, cursa, rez, setari, { nume: 'tomtom', cheie: 'k' } as never);
+    const r = await rafineaza(plan, coord, cursa, rez, setari, rute({ tomtomCheie: 'k' }));
     expect(r.durate[cheiePereche('a', GRANITA)]).toBe(39);
     expect(r.meteo?.[cheiePereche('a', GRANITA)]).toMatchObject({ factor: 0.3, normal: 30 });
     expect(r.meteo?.[cheiePereche('a', GRANITA)].motiv).toContain('polei');
   });
   it('meteo oprit sau prognoză indisponibilă: doar traficul', async () => {
     simuleaza(null);
-    expect((await rafineaza(plan, coord, cursa, rez, setari, { nume: 'tomtom', cheie: 'k' } as never)).durate[cheiePereche('a', GRANITA)]).toBe(30);
+    expect((await rafineaza(plan, coord, cursa, rez, setari, rute({ tomtomCheie: 'k' }))).durate[cheiePereche('a', GRANITA)]).toBe(30);
     simuleaza({ temp: 0, precip: 0.3, cod: 51 });
-    const oprit = await rafineaza(plan, coord, cursa, rez, { ...setari, meteoActiv: false }, { nume: 'tomtom', cheie: 'k' } as never);
+    const oprit = await rafineaza(plan, coord, cursa, rez, { ...setari, meteoActiv: false }, rute({ tomtomCheie: 'k' }));
     expect(oprit.durate[cheiePereche('a', GRANITA)]).toBe(30);
   });
   it('fără zbor nu are ore: planul rămâne neschimbat', async () => {
     simuleaza({ temp: 0, precip: 0.3, cod: 51 });
-    expect(await rafineaza(plan, coord, cursa, [], setari, { nume: 'tomtom', cheie: 'k' } as never)).toBe(plan);
+    expect(await rafineaza(plan, coord, cursa, [], setari, rute({ tomtomCheie: 'k' }))).toBe(plan);
   });
 });
 

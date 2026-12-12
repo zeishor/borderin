@@ -2,8 +2,7 @@
 import { distantaKm, type Loc } from './localitati';
 import { conditiiLa, evalueaza, prognoza, ziua } from './meteo';
 import { orarCursa } from './orarcursa';
-import * as ors from './ors';
-import * as tomtom from './tomtom';
+import { rute, type Rute } from './rutare';
 import {
   ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, centruLocalitate, cheiePereche, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
 } from './ruta';
@@ -12,22 +11,18 @@ import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Seta
 const MINIM_NESIGUR = 10;
 const MAXIM_KM = 30;
 
-type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'adresaPornire' | 'punctGranita'>;
+type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'adresaPornire' | 'punctGranita'>;
 type SetariOrar = SetariRuta & Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePreluare' | 'minuteGranita' | 'meteoActiv' | 'meteoPrudenta'>;
 
-/** Serviciul de rute folosit: TomTom dacă are cheie, altfel openrouteservice, altfel doar estimări. */
-interface Serviciu {
-  nume: 'tomtom' | 'ors';
-  cheie: string;
-  cautaAdresa: typeof ors.cautaAdresa;
-  matrice: typeof ors.matrice;
+/** Serviciile de rute (TomTom, Mapbox, openrouteservice) care lucrează împreună; fără nicio cheie, doar estimări. */
+type Serviciu = Rute;
+
+/** Adaugă în plan ce nu a mers la servicii (cotă epuizată, eroare) și s-a ocolit. */
+function cuAvertizari<T extends PlanPreluare | PlanRetur>(plan: T, serviciu?: Serviciu): T {
+  return serviciu?.probleme.size ? { ...plan, avertizari: [...serviciu.probleme] } : { ...plan, avertizari: undefined };
 }
 
-function serviciul(setari: SetariRuta): Serviciu | undefined {
-  if (setari.tomtomCheie?.trim()) return { nume: 'tomtom', cheie: setari.tomtomCheie.trim(), ...tomtom };
-  if (setari.orsCheie.trim()) return { nume: 'ors', cheie: setari.orsCheie.trim(), ...ors };
-  return undefined;
-}
+const serviciul = (setari: SetariRuta): Serviciu | undefined => rute(setari);
 
 /** Punctul unei adrese: pe hartă dacă se poate, altfel centrul localității (marcat aproximativ). */
 async function localizeaza(
@@ -39,7 +34,7 @@ async function localizeaza(
   const centru = centruLocalitate(localitate, baza);
   const { strada } = stradaSiNumar(adresa, localitate);
   // Fără nume de stradă („Bucovat 56") nu are ce căuta: rămâne centrul satului.
-  let gasit = serviciu && strada ? await serviciu.cautaAdresa(interogari(adresa, localitate), localitate, strada, serviciu.cheie) : undefined;
+  let gasit = serviciu && strada ? await serviciu.cautaAdresa(interogari(adresa, localitate), localitate, strada) : undefined;
   // Un rezultat departe de localitate e o confuzie de nume.
   if (gasit && centru && distantaKm(gasit, centru) > MAXIM_KM) gasit = undefined;
   if (gasit?.precis) return { punct: { lat: gasit.lat, lon: gasit.lon }, aprox: false, gasit: gasit.eticheta };
@@ -75,7 +70,7 @@ export async function planifica(
   const granita = await localizeaza(setari.punctGranita || 'Nadlac', serviciu, baza);
   const chei = [START, ...opriri.map((o) => o.cheie), GRANITA, AEROPORT];
   const puncte = [start.punct, ...opriri.map((o) => o.punct!), granita.punct, AEROPORT_BUD];
-  const m = serviciu ? await serviciu.matrice(puncte, serviciu.cheie) : undefined;
+  const m = serviciu ? await serviciu.matrice(puncte).catch(() => undefined) : undefined;
 
   // Plecarea sau o preluare cu poziție nesigură.
   const nesigur = [start.aprox, ...opriri.map((o) => !!o.aprox), false, false];
@@ -98,14 +93,14 @@ export async function planifica(
   let ordine = alege(durate);
 
   // Ordinea se alege cu traficul de la ora preluărilor (centrul e lent dimineața), nu cu media zilei.
-  if (serviciu?.nume === 'tomtom' && cursa && /^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) {
+  if (serviciu?.traficPrezis && cursa && /^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) {
     try {
       const provizoriu: PlanPreluare = { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, corectii, zbor: vechi?.zbor, plecare: vechi?.plecare, estimat: false };
       const prima = orarCursa({ ...cursa, plan: provizoriu }, rezervari, setari).orar?.opriri[0]?.ora;
       if (prima !== undefined) {
         const [an, luna, zi] = cursa.data.split('-').map(Number);
         const ms = new Date(an, luna - 1, zi, 0, Math.round(prima)).getTime();
-        const prezisa = await tomtom.matrice(puncte, serviciu.cheie, ms <= Date.now() ? 'acum' : { dateTime: localIso(ms) });
+        const prezisa = await serviciu.matriceLa(puncte, ms <= Date.now() ? 'acum' : { dateTime: localIso(ms) });
         durate = construiesteDurate(prezisa);
         ordine = alege(durate);
       }
@@ -120,7 +115,7 @@ export async function planifica(
     corectii,
     zbor: vechi?.zbor,
     plecare: vechi?.plecare,
-    estimat: !serviciu,
+    estimat: !serviciu || !m,
     sursa: serviciu?.nume,
     startAprox: start.aprox,
     startGasit: start.gasit,
@@ -131,7 +126,7 @@ export async function planifica(
   if (!cursa) return plan;
   const coord: Record<string, Punct> = { [START]: start.punct, [GRANITA]: granita.punct, [AEROPORT]: AEROPORT_BUD };
   opriri.forEach((o) => (coord[o.cheie] = o.punct!));
-  return rafineaza(plan, coord, cursa, rezervari, setari, serviciu);
+  return cuAvertizari(await rafineaza(plan, coord, cursa, rezervari, setari, serviciu), serviciu);
 }
 
 /**
@@ -146,7 +141,7 @@ export async function reaplica(plan: PlanPreluare, rezervari: Rezervare[], setar
   for (const o of plan.opriri) if (o.punct) coord[o.cheie] = o.punct;
   const obisnuite = plan.baza ?? plan.durate;
   // Pleacă de la duratele obișnuite: cele din plan pot include deja meteo pentru ordinea veche.
-  return rafineaza({ ...plan, durate: obisnuite, baza: obisnuite, start, granita, meteo: undefined }, coord, { ...cursa, plan }, rezervari, setari, serviciu);
+  return cuAvertizari(await rafineaza({ ...plan, durate: obisnuite, baza: obisnuite, start, granita, meteo: undefined }, coord, { ...cursa, plan }, rezervari, setari, serviciu), serviciu);
 }
 
 /** „2026-12-08T08:25:00" — ora locală, fără fus: TomTom o ia ca ora de la origine. */
@@ -169,7 +164,7 @@ export async function rafineaza(
   setari: SetariOrar,
   serviciu: Serviciu | undefined,
 ): Promise<PlanPreluare> {
-  const cuTraficPrezis = serviciu?.nume === 'tomtom';
+  const cuTraficPrezis = !!serviciu?.traficPrezis;
   if ((!cuTraficPrezis && !setari.meteoActiv) || !/^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) return plan;
   const [an, luna, zi] = cursa.data.split('-').map(Number);
   const moment = (min: number) => new Date(an, luna - 1, zi, 0, Math.round(min)).getTime();
@@ -197,7 +192,7 @@ export async function rafineaza(
       let min = baza[cheie];
       if (cuTraficPrezis) {
         try {
-          const d = await tomtom.durataLa(coord[a], coord[b], trecut ? 'acum' : { dateTime: localIso(plecare) }, serviciu!.cheie);
+          const d = await serviciu!.durataLa(coord[a], coord[b], trecut ? 'acum' : { dateTime: localIso(plecare) });
           if (d !== null) min = d;
         } catch {
           /* rămâne durata obișnuită */
@@ -241,7 +236,7 @@ export async function planificaRetur(rezervari: Rezervare[], setari: SetariRuta,
   const acasa = await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza);
   const chei = [START, ...opriri.map((o) => o.cheie), ACASA];
   const puncte = [AEROPORT_BUD, ...opriri.map((o) => o.punct!), acasa.punct];
-  const m = serviciu ? await serviciu.matrice(puncte, serviciu.cheie) : undefined;
+  const m = serviciu ? await serviciu.matrice(puncte).catch(() => undefined) : undefined;
   const nesigur = [false, ...opriri.map((o) => !!o.aprox), acasa.aprox];
   const durate: Record<string, number> = {};
   chei.forEach((a, i) =>
@@ -252,5 +247,5 @@ export async function planificaRetur(rezervari: Rezervare[], setari: SetariRuta,
     }),
   );
   const ordine = ordineOptima(opriri.map((o) => o.cheie), (a, b) => durate[cheiePereche(a, b)], START, ACASA);
-  return { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, estimat: !serviciu, sursa: serviciu?.nume };
+  return cuAvertizari({ opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, estimat: !serviciu || !m, sursa: serviciu?.nume }, serviciu);
 }

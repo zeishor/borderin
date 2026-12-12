@@ -1,6 +1,8 @@
 // TomTom: căutarea adreselor și duratele dintre ele, cu trafic istoric. Se trimit doar adrese și coordonate, fără nume sau telefoane.
 import { cuvantStrada, type Gasit } from './ors';
 import { norm } from './preturi';
+import { EroareRuta } from './eroareruta';
+import { cheiePerechea, citeste, scrie, ZILE } from './cachetomtom';
 import type { Punct } from './types';
 
 const BAZA = 'https://api.tomtom.com';
@@ -15,11 +17,21 @@ async function cere(url: string, corp?: unknown): Promise<any> {
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
-    throw new Error('Nu am putut contacta TomTom (fără internet?).');
+    throw new EroareRuta('Nu am putut contacta TomTom (fără internet?).', 'retea');
   }
-  if (r.status === 401 || r.status === 403) throw new Error('Cheia TomTom nu e acceptată (sau nu are acces la acest serviciu). Verific-o în Setări.');
-  if (r.status === 429) throw new Error('Limita gratuită TomTom a fost atinsă. Încearcă mai târziu.');
-  if (!r.ok) throw new Error(`TomTom a răspuns cu eroarea ${r.status}.`);
+  if (r.status === 401 || r.status === 403) {
+    let text = '';
+    try {
+      text = await r.text();
+    } catch {
+      /* fără corp */
+    }
+    // 403 poate însemna și cota lunară epuizată (OVER_TRANSACTION_LIMIT), nu doar cheie greșită.
+    if (/OVER_TRANSACTION_LIMIT|quota|limit/i.test(text)) throw new EroareRuta('Cota gratuită TomTom (lunară) a fost atinsă.', 'cota');
+    throw new EroareRuta('Cheia TomTom nu e acceptată (sau nu are acces la acest serviciu). Verific-o în Setări.', 'cheie');
+  }
+  if (r.status === 429) throw new EroareRuta('TomTom a refuzat cererea (prea multe cereri sau cota atinsă).', 'pauza');
+  if (!r.ok) throw new EroareRuta(`TomTom a răspuns cu eroarea ${r.status}.`, 'alta');
   return r.json();
 }
 
@@ -51,14 +63,21 @@ export function alegeRezultat(rezultate: any[], localitate: string, strada: stri
 
 /** Caută o adresă în România, încercând variantele pe rând până găsește strada. */
 export async function cautaAdresa(variante: string[], localitate: string, strada: string, cheie: string): Promise<Gasit | undefined> {
+  const cheieCache = `g|${JSON.stringify([variante, localitate, strada])}`;
+  const memorat = citeste<Gasit>(cheieCache);
+  if (memorat) return memorat;
   let rezerva: Gasit | undefined;
   for (const text of variante) {
     const p = new URLSearchParams({ key: cheie, countrySet: 'RO', lat: '45.75', lon: '21.23', limit: '10' });
     const j = await cere(`${BAZA}/search/2/geocode/${encodeURIComponent(text)}.json?${p}`);
     const gasit = alegeRezultat(j.results ?? [], localitate, strada);
-    if (gasit?.precis) return gasit;
+    if (gasit?.precis) {
+      scrie(cheieCache, gasit, 30 * ZILE);
+      return gasit;
+    }
     rezerva ??= gasit;
   }
+  if (rezerva) scrie(cheieCache, rezerva, 7 * ZILE);
   return rezerva;
 }
 
@@ -68,6 +87,9 @@ const CELULE = 200;
 /** Minutele de condus între toate perechile de puncte, cu trafic istoric; `null` unde serviciul nu găsește drum. */
 export async function matrice(puncte: Punct[], cheie: string, cand?: { dateTime: string } | 'acum'): Promise<(number | null)[][]> {
   const n = puncte.length;
+  // Dacă toate perechile sunt deja în cache (recalculări, aceleași opriri), nu se mai cere nimic.
+  const dinCache = puncte.map((a) => puncte.map((b) => citeste<number | null>(cheiePerechea(a, b, cand).cheie)));
+  if (dinCache.every((rand, i) => rand.every((v, j) => i === j || v !== undefined))) return dinCache.map((rand, i) => rand.map((v, j) => (i === j ? null : (v ?? null))));
   // Cu oră anume sau trafic live, o cerere acceptă doar 100 de celule.
   const celule = cand ? 100 : CELULE;
   const options =
@@ -94,6 +116,13 @@ export async function matrice(puncte: Punct[], cheie: string, cand?: { dateTime:
     }
     rezultat.push(...bucata);
   }
+  puncte.forEach((a, i) =>
+    puncte.forEach((b, j) => {
+      if (i === j) return;
+      const { cheie, valabilMs } = cheiePerechea(a, b, cand);
+      scrie(cheie, rezultat[i][j], valabilMs);
+    }),
+  );
   return rezultat;
 }
 
@@ -102,6 +131,9 @@ export async function matrice(puncte: Punct[], cheie: string, cand?: { dateTime:
  * sau trafic live dacă ora a trecut ("acum"). `null` dacă serviciul nu găsește drum.
  */
 export async function durataLa(a: Punct, b: Punct, cand: { dateTime: string } | 'acum', cheie: string): Promise<number | null> {
+  const { cheie: cheieCache, valabilMs } = cheiePerechea(a, b, cand);
+  const memorat = citeste<number | null>(cheieCache);
+  if (memorat !== undefined) return memorat;
   const punct = (p: Punct) => ({ point: { latitude: p.lat, longitude: p.lon } });
   const j = await cere(`${BAZA}/routing/matrix/2?key=${encodeURIComponent(cheie)}`, {
     origins: [punct(a)],
@@ -112,5 +144,7 @@ export async function durataLa(a: Punct, b: Punct, cand: { dateTime: string } | 
         : { departAt: cand.dateTime, routeType: 'fastest', traffic: 'historical', travelMode: 'car' },
   });
   const s = j.data?.[0]?.routeSummary?.travelTimeInSeconds;
-  return typeof s === 'number' ? Math.round(s / 60) : null;
+  const min = typeof s === 'number' ? Math.round(s / 60) : null;
+  scrie(cheieCache, min, valabilMs);
+  return min;
 }

@@ -140,11 +140,16 @@ export function PlanScreen({ id }: { id: string }) {
         {lucreaza ? 'Calculez…' : plan ? 'Recalculează ruta' : 'Calculează ruta'}
       </button>
       {eroare && <p class="aviz">{eroare}</p>}
-      {!setari.orsCheie && !setari.tomtomCheie && <p class="muted">Fără cheie TomTom sau openrouteservice (Setări), duratele sunt doar estimate din distanțe.</p>}
+      {!setari.orsCheie && !setari.tomtomCheie && !setari.mapboxCheie && <p class="muted">Fără cheie TomTom, Mapbox sau openrouteservice (Setări), duratele sunt doar estimate din distanțe.</p>}
       {schimbat && <p class="aviz">Rezervările s-au schimbat. Recalculează ruta.</p>}
 
       {plan && (
         <>
+          {plan.avertizari?.map((a) => (
+            <p class="muted" key={a}>
+              ⚠ {a}
+            </p>
+          ))}
           {plan.estimat && <p class="aviz">Durate estimate din linie dreaptă. Verifică-le înainte să le anunți.</p>}
           {plan.traficPrezis && <p class="muted">Duratele țin cont de traficul prezis pentru ora fiecărei porțiuni.</p>}
           {setari.meteoActiv && !plan.estimat && (

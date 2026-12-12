@@ -118,7 +118,9 @@ export interface PlanRetur {
   /** Minute între puncte, cheie „de>la". */
   durate: Record<string, number>;
   estimat: boolean;
-  sursa?: 'tomtom' | 'ors';
+  sursa?: 'tomtom' | 'ors' | 'mapbox';
+  /** Ce nu a mers la serviciile de rute și s-a ocolit (cotă epuizată, eroare). */
+  avertizari?: string[];
 }
 
 /** Planul de preluare al unei curse de dus. Opririle sunt în ordinea în care se fac. */
@@ -135,7 +137,9 @@ export interface PlanPreluare {
   /** Duratele sunt estimate din distanțe, fără serviciul de rute. */
   estimat: boolean;
   /** Serviciul care a dat adresele și duratele. */
-  sursa?: 'tomtom' | 'ors';
+  sursa?: 'tomtom' | 'ors' | 'mapbox';
+  /** Ce nu a mers la serviciile de rute și s-a ocolit (cotă epuizată, eroare). */
+  avertizari?: string[];
   /** Punctele fixe ale traseului, ca să se poată recalcula duratele fără a căuta din nou adresele. */
   start?: Punct;
   granita?: Punct;
@@ -217,6 +221,8 @@ export interface Setari {
   minuteGranita: number;
   /** Cheia gratuită openrouteservice. Rămâne pe telefon (nu intră în backup). */
   orsCheie: string;
+  /** Cheia Mapbox (gratuită până la 100.000 de elemente/cereri pe lună): durate fără oră și, la nevoie, cu trafic prezis. Rămâne pe telefon (nu intră în backup). */
+  mapboxCheie?: string;
   /** Cheia TomTom (gratuită): adrese mai bune și durate cu trafic. Dacă există, are prioritate față de openrouteservice. */
   tomtomCheie: string;
   /** Ține cont de prognoza meteo la durata drumurilor. */

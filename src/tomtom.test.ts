@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { alegeRezultat, cautaAdresa, matrice } from './tomtom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { uitaCacheTomtom } from './cachetomtom';
+import { alegeRezultat, cautaAdresa, durataLa, matrice } from './tomtom';
 
 const r = (type: string, streetName: string, municipality: string, extra: object = {}) => ({
   type,
@@ -8,6 +9,7 @@ const r = (type: string, streetName: string, municipality: string, extra: object
   ...extra,
 });
 
+beforeEach(uitaCacheTomtom);
 afterEach(() => vi.unstubAllGlobals());
 
 describe('rezultate TomTom', () => {
@@ -67,5 +69,52 @@ describe('cereri TomTom', () => {
   it('cheie refuzată → mesaj clar', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: false, status: 403, json: async () => ({}) }));
     await expect(matrice([{ lat: 1, lon: 1 }, { lat: 2, lon: 2 }], 'k')).rejects.toThrow(/Cheia TomTom/);
+  });
+});
+
+describe('cache TomTom', () => {
+  const pct = Array.from({ length: 3 }, (_, i) => ({ lat: 45 + i, lon: 21 }));
+  const raspuns = (corp: any) => ({
+    data: corp.origins.flatMap((_: unknown, i: number) => corp.destinations.map((__: unknown, j: number) => ({ originIndex: i, destinationIndex: j, ...(i === j ? {} : { routeSummary: { travelTimeInSeconds: 600 } }) }))),
+  });
+  it('aceeași matrice nu se cere a doua oară; altă oră sau alte puncte da', async () => {
+    const fetch = vi.fn(async (_u: string, init: { body: string }) => ({ ok: true, status: 200, json: async () => raspuns(JSON.parse(init.body)) }));
+    vi.stubGlobal('fetch', fetch);
+    const m1 = await matrice(pct, 'k');
+    expect(await matrice(pct, 'k')).toEqual(m1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await matrice(pct, 'k', { dateTime: '2030-01-02T09:00:00' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // 09:10 cade în aceeași găleată de 15 minute cu 09:00
+    await matrice(pct, 'k', { dateTime: '2030-01-02T09:10:00' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await matrice(pct.slice(0, 2).concat({ lat: 50, lon: 20 }), 'k');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+  it('durata unei porțiuni se ia din matricea deja cerută la aceeași oră', async () => {
+    const fetch = vi.fn(async (_u: string, init: { body: string }) => ({ ok: true, status: 200, json: async () => raspuns(JSON.parse(init.body)) }));
+    vi.stubGlobal('fetch', fetch);
+    const cand = { dateTime: '2030-01-02T09:00:00' };
+    await matrice(pct, 'k', cand);
+    expect(await durataLa(pct[0], pct[1], cand, 'k')).toBe(10);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await durataLa(pct[0], pct[1], { dateTime: '2030-01-02T11:00:00' }, 'k');
+    await durataLa(pct[0], pct[1], { dateTime: '2030-01-02T11:00:00' }, 'k');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('adresa căutată o dată nu se mai caută', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: [r('Point Address', 'Strada Exemplu', 'Arad')] }) }));
+    vi.stubGlobal('fetch', fetch);
+    await cautaAdresa(['Strada Exemplu 5, Arad'], 'Arad', 'Strada Exemplu', 'k');
+    await cautaAdresa(['Strada Exemplu 5, Arad'], 'Arad', 'Strada Exemplu', 'k');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('o eroare nu se pune în cache', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 429, json: async () => ({}) }));
+    await expect(matrice(pct, 'k')).rejects.toThrow();
+    const fetch = vi.fn(async (_u: string, init: { body: string }) => ({ ok: true, status: 200, json: async () => raspuns(JSON.parse(init.body)) }));
+    vi.stubGlobal('fetch', fetch);
+    await matrice(pct, 'k');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

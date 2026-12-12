@@ -9,20 +9,20 @@ import { NAVIGATII, navigatieAleasa, salveazaNavigatie, type Navigatie } from '.
 import { citesteBackup, descarcaBackup as descarca, importa, trimiteBackup } from '../backup';
 import { salveazaTracker, TRACKERE, trackerAles, type Tracker } from '../zbor';
 import { MesajeManager } from './MesajeEditor';
-import { deblocheaza, ETICHETE, rezumat } from '../kvota';
+import { CheiServicii } from './CheiServicii';
 
 export function SetariScreen() {
   const { masini, setari } = useStore();
   const [masiniDeschis, setMasiniDeschis] = useState(false);
   const [cursDeschis, setCursDeschis] = useState(false);
   const [mesajeDeschis, setMesajeDeschis] = useState(false);
+  const [cheiDeschis, setCheiDeschis] = useState(false);
   const [preturiDeschis, setPreturiDeschis] = useState(false);
   const [tema, setTema] = useState<Tema>(temaAleasa());
   const [nav, setNav] = useState<Navigatie>(navigatieAleasa());
   const [tracker, setTracker] = useState<Tracker>(trackerAles());
 
   const [mesajBackup, setMesajBackup] = useState('');
-  const [, reimprospateaza] = useState(0);
 
   async function descarcaBackup() {
     await descarca();
@@ -189,76 +189,12 @@ export function SetariScreen() {
         Prognoza vine de la Open-Meteo (gratuit, fără cheie; se trimit doar coordonate și date). La frig cu burniță, ceață sau umezeală se presupune polei,
         iar ninsoarea, ceața și vântul puternic adaugă timp. Sunt estimări prudente, nu măsurători, și se aplică doar porțiunilor viitoare.
       </p>
-      <Field label="Cheia TomTom (gratuită, recomandată)">
-        <input
-          type="password"
-          autocomplete="off"
-          value={setari.tomtomCheie}
-          onChange={(e) => saveSetari({ ...setari, tomtomCheie: e.currentTarget.value.trim() })}
-        />
-      </Field>
-      <p class="muted">
-        Cheia se ia de pe{' '}
-        <a href="https://developer.tomtom.com/" target="_blank" rel="noopener">
-          developer.tomtom.com
-        </a>
-        . Dă adrese mai exacte și durate cu trafic. Dacă o completezi, are prioritate față de openrouteservice. Rămâne pe telefon și
-        nu intră în backup; la calcul se trimit doar adresele.
-      </p>
-      <Field label="Cheia Mapbox (gratuită, 100.000 pe lună)">
-        <input
-          type="password"
-          autocomplete="off"
-          value={setari.mapboxCheie ?? ''}
-          onChange={(e) => saveSetari({ ...setari, mapboxCheie: e.currentTarget.value.trim() })}
-        />
-      </Field>
-      <p class="muted">
-        Cheia (token public) se ia de pe{' '}
-        <a href="https://account.mapbox.com/" target="_blank" rel="noopener">
-          account.mapbox.com
-        </a>
-        . Face duratele dintre puncte, cu cota cea mai mare; nu caută adrese. Rămâne pe telefon și nu intră în backup; se trimit doar coordonate.
-      </p>
-      <p class="muted">
-        Serviciile lucrează împreună: TomTom caută adresele și dă traficul prezis pe porțiuni, Mapbox face duratele dintre puncte, iar când unul își
-        epuizează cota sau dă eroare se trece la următorul.
-      </p>
-      {rezumat().map((x) => (
-        <p class="muted" key={x.furnizor}>
-          {ETICHETE[x.furnizor]}: {x.cota ? `${x.folosit.toLocaleString('ro-RO')} din ${x.cota.toLocaleString('ro-RO')} folosite luna aceasta (estimat de aplicație)` : 'fără contor lunar'}
-          {x.blocatPana && (
-            <>
-              {' '}
-              · oprit până la {new Date(x.blocatPana).toLocaleString('ro-RO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{' '}
-              <button
-                onClick={() => {
-                  deblocheaza(x.furnizor);
-                  reimprospateaza((n) => n + 1);
-                }}
-              >
-                Reîncearcă
-              </button>
-            </>
-          )}
-        </p>
-      ))}
-      <Field label="Cheia openrouteservice (gratuită, alternativă)">
-        <input
-          type="password"
-          autocomplete="off"
-          value={setari.orsCheie}
-          onChange={(e) => saveSetari({ ...setari, orsCheie: e.currentTarget.value.trim() })}
-        />
-      </Field>
-      <p class="muted">
-        Cheia se ia de pe{' '}
-        <a href="https://account.heigit.org/" target="_blank" rel="noopener">
-          account.heigit.org
-        </a>
-        . Rămâne pe telefon și nu intră în backup. Fără cheie, duratele sunt doar estimate. La calcularea rutei se trimit la
-        openrouteservice numai adresele.
-      </p>
+      <div class="row">
+        <button class="grow" onClick={() => setCheiDeschis(true)}>
+          🔑 Chei pentru servicii de rute
+        </button>
+      </div>
+      {cheiDeschis && <CheiServicii onClose={() => setCheiDeschis(false)} />}
 
       <h2 class="day">Cursă „extra”</h2>
       <Field label="Prag (ore, durata totală a cursei)">

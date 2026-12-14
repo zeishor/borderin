@@ -1,5 +1,7 @@
 import { textDeIncasat } from './format';
+import { gaseste, type Loc } from './localitati';
 import { waLink } from './phone';
+import { curata, localitateDin } from './ruta';
 import type { Contact, Cursa, MesajSablon, Rezervare } from './types';
 
 const ORAS_BAZA = 'Timișoara';
@@ -50,8 +52,22 @@ function ziLunga(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('ro-RO', { day: 'numeric', month: 'long' });
 }
 
+/**
+ * Orașul unei adrese, pentru mesaj: localitatea recunoscută (cu diacritice), altfel adresa curățată, ca să nu apară alt oraș
+ * decât cel scris. Fără adresă: orașul de bază.
+ */
+function orasDin(adresa: string | undefined, baza: Loc[]): string {
+  const curat = curata(adresa ?? '');
+  if (!curat) return ORAS_BAZA;
+  const nume = localitateDin(curat, baza);
+  const stiuta = gaseste(nume, baza);
+  if (stiuta) return stiuta.nume;
+  // Fără localitate în text, `localitateDin` presupune Timișoara: o adresă de stradă din Timișoara.
+  return nume === 'Timisoara' ? ORAS_BAZA : curat;
+}
+
 /** Valorile variabilelor pentru o rezervare; ce lipsește din mesaj rămâne gol. */
-export function valori(r: Rezervare, cursa?: Cursa): Record<CheieVariabila, string> {
+export function valori(r: Rezervare, cursa?: Cursa, baza: Loc[] = []): Record<CheieVariabila, string> {
   const nume = r.nume.trim();
   return {
     nume,
@@ -60,9 +76,9 @@ export function valori(r: Rezervare, cursa?: Cursa): Record<CheieVariabila, stri
     ora: r.ora ?? '',
     preluare: r.preluare ?? '',
     lasare: r.lasare ?? '',
-    // La dus pasagerul pleacă din Timișoara spre destinația cursei; la retur invers.
-    origine: r.directie === 'dus' ? ORAS_BAZA : (cursa?.destinatie ?? ''),
-    destinatie: r.directie === 'dus' ? (cursa?.destinatie ?? '') : ORAS_BAZA,
+    // La dus pasagerul pleacă de la adresa lui spre destinația cursei; la retur pleacă de acolo și ajunge la adresa lui.
+    origine: r.directie === 'dus' ? orasDin(r.preluare, baza) : (cursa?.destinatie ?? ''),
+    destinatie: r.directie === 'dus' ? (cursa?.destinatie ?? '') : orasDin(r.lasare, baza),
     zbor: r.zbor ?? '',
     pasageri: String(r.pasageri ?? ''),
     suma: textDeIncasat([r]).replace('—', ''),
@@ -70,8 +86,8 @@ export function valori(r: Rezervare, cursa?: Cursa): Record<CheieVariabila, stri
 }
 
 /** Completează variabilele {nume}, {data}, {preluare} etc. dintr-un mesaj. {adresa} e vechiul nume pentru {preluare}. */
-export function umple(sablon: string, r: Rezervare, cursa?: Cursa): string {
-  const v: Record<string, string> = { ...valori(r, cursa), adresa: r.preluare ?? '' };
+export function umple(sablon: string, r: Rezervare, cursa?: Cursa, baza?: Loc[]): string {
+  const v: Record<string, string> = { ...valori(r, cursa, baza), adresa: r.preluare ?? '' };
   return sablon.replace(/\{([a-z]+)\}/g, (tot, k: string) => (k in v ? v[k] : tot));
 }
 

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Fereastra } from './fereastra';
 import { linkMesaj, textContact, umple } from './contact';
+import { useBazaLocalitati } from './localitati';
 import { waLink } from './phone';
 import { saveRezervare, useStore } from './store';
 import type { Contact as TipContact, Cursa, Rezervare } from './types';
@@ -51,6 +52,7 @@ export function Contact({ r }: { r: Rezervare }) {
 /** Fereastra cu mesajele din Setări, completate pentru pasager: alegi unul și se deschide WhatsApp cu el. */
 export function AlegeMesaj(props: { r: Rezervare; cursa?: Cursa; numar: string; onClose: () => void; onTrimis: () => void }) {
   const { setari } = useStore();
+  const baza = useBazaLocalitati();
   const trimis = () => {
     props.onTrimis();
     props.onClose();
@@ -60,9 +62,9 @@ export function AlegeMesaj(props: { r: Rezervare; cursa?: Cursa; numar: string; 
       {setari.mesaje.length === 0 && <p class="muted">Nu ai mesaje. Adaugă-le în Setări → Mesaje către pasageri.</p>}
       <div class="mesaje-alege">
         {setari.mesaje.map((m) => (
-          <a class="mesaj-optiune" key={m.id} href={linkMesaj(props.numar, umple(m.text, props.r, props.cursa))} target="_blank" rel="noopener" onClick={trimis}>
+          <a class="mesaj-optiune" key={m.id} href={linkMesaj(props.numar, umple(m.text, props.r, props.cursa, baza))} target="_blank" rel="noopener" onClick={trimis}>
             <strong>{m.titlu}</strong>
-            <span class="muted">{umple(m.text, props.r, props.cursa)}</span>
+            <span class="muted">{umple(m.text, props.r, props.cursa, baza)}</span>
           </a>
         ))}
         <a class="mesaj-optiune" href={waLink(props.numar)} target="_blank" rel="noopener" onClick={trimis}>

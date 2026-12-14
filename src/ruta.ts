@@ -164,14 +164,20 @@ export function localitateDin(adresaBruta: string, baza: Loc[]): string {
     .map((c) => ({ c, km: distantaKm(centruLocalitate(c, baza) ?? CENTRU_TIMISOARA, CENTRU_TIMISOARA) }))
     .sort((x, y) => x.km - y.km)[0];
   if (dinBaza) return dinBaza.c;
-  // 3. Localitatea lipită de un nume: „MOTELUTU-MOSNITA NOUA", „Podgoria Petrom Arad" (ultimele 1–3 cuvinte sau după cratimă).
+  // 3. Localitatea lipită de un nume: „MOTELUTU-MOSNITA NOUA", „Podgoria Petrom Arad", „Arad centru" (primele sau ultimele 1–3 cuvinte).
+  // Dintre potriviri contează cea mai mare: „Arad centru" e Arad, nu satul Centru.
   for (const parte of parti) {
     if (STRADA.test(parte) || /\d/.test(parte)) continue;
     const cuvinte = parte.split(/[\s\-–/]+/).filter(Boolean);
+    const potriviri: { nume: string; pop: number }[] = [];
     for (let n = Math.min(3, cuvinte.length - 1); n >= 1; n--) {
-      const sufix = cuvinte.slice(-n).join(' ');
-      if (gaseste(sufix, baza)) return sufix;
+      for (const nume of [cuvinte.slice(-n).join(' '), cuvinte.slice(0, n).join(' ')]) {
+        const l = gaseste(nume, baza);
+        if (l) potriviri.push({ nume, pop: l.pop });
+      }
     }
+    const cea = potriviri.sort((x, y) => y.pop - x.pop)[0];
+    if (cea) return cea.nume;
   }
   // 4. Prima parte se presupune localitate chiar dacă nu e în bază; fără ea, Timișoara.
   const { strada, candidat } = parteaCandidat(parti[0] ?? '');

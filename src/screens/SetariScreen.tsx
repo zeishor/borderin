@@ -10,6 +10,7 @@ import { citesteBackup, descarcaBackup as descarca, importa, trimiteBackup } fro
 import { salveazaTracker, TRACKERE, trackerAles, type Tracker } from '../zbor';
 import { MesajeManager } from './MesajeEditor';
 import { CheiServicii } from './CheiServicii';
+import { Automatizari } from './Automatizari';
 
 export function SetariScreen() {
   const { masini, setari } = useStore();
@@ -17,6 +18,7 @@ export function SetariScreen() {
   const [cursDeschis, setCursDeschis] = useState(false);
   const [mesajeDeschis, setMesajeDeschis] = useState(false);
   const [cheiDeschis, setCheiDeschis] = useState(false);
+  const [automatizariDeschis, setAutomatizariDeschis] = useState(false);
   const [preturiDeschis, setPreturiDeschis] = useState(false);
   const [tema, setTema] = useState<Tema>(temaAleasa());
   const [nav, setNav] = useState<Navigatie>(navigatieAleasa());
@@ -194,7 +196,13 @@ export function SetariScreen() {
           🔑 Chei pentru servicii de rute
         </button>
       </div>
+      <div class="row">
+        <button class="grow" onClick={() => setAutomatizariDeschis(true)}>
+          ⚡ Automatizări
+        </button>
+      </div>
       {cheiDeschis && <CheiServicii onClose={() => setCheiDeschis(false)} />}
+      {automatizariDeschis && <Automatizari onClose={() => setAutomatizariDeschis(false)} />}
 
       <h2 class="day">Cursă „extra”</h2>
       <Field label="Prag (ore, durata totală a cursei)">

@@ -13,7 +13,7 @@ import { incarcaLocalitati } from '../localitati';
 import { cheiePereche, oraDin, opririDinRezervari, ACASA, START } from '../ruta';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
-import { IN_UNGARIA, oreSugerate } from '../ore';
+import { IN_UNGARIA, oreSugerate, plecarePentruAterizare, textPlecarePentruAterizare } from '../ore';
 import { stari } from '../stare';
 import { aplicaPeCursa, rezervareDinExtras } from '../importa';
 import { Field, Screen } from '../ui';
@@ -29,25 +29,57 @@ import { inRon } from '../curs';
 import { statusLocala } from '../locale';
 import type { MonedaBilet, PlanRetur, Rezervare } from '../types';
 
-function Sectiune(props: { titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare>; numere?: Map<string, number> }) {
+const SEMN = { dus: '↗', retur: '↙' } as const;
+
+/** Dacă secțiunea e deschisă: alegerea se ține minte pe fiecare cursă și sens; fără ea, dusul e deschis, iar returul doar dacă nu există dus. */
+function deschisImplicit(cursaId: string, sens: 'dus' | 'retur', arePrimul: boolean): boolean {
+  try {
+    const v = localStorage.getItem(`borderin.sectiune.${cursaId}.${sens}`);
+    if (v !== null) return v === '1';
+  } catch {
+    /* fără localStorage */
+  }
+  return sens === 'dus' || !arePrimul;
+}
+
+function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: boolean; titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare>; numere?: Map<string, number> }) {
+  const [deschis, setDeschis] = useState(() => deschisImplicit(props.cursaId, props.sens, props.arePrimul));
+  const comuta = () => {
+    setDeschis(!deschis);
+    try {
+      localStorage.setItem(`borderin.sectiune.${props.cursaId}.${props.sens}`, deschis ? '0' : '1');
+    } catch {
+      /* nu se mai ține minte */
+    }
+  };
   // Cu plan de preluare, ordinea e cea a opririlor; ceilalți (fără oprire în plan) rămân la sfârșit, după oră.
   const nr = (r: Rezervare) => props.carduri?.get(r.id)?.nr ?? props.numere?.get(r.id) ?? Infinity;
   const sortate = [...props.lista].sort((a, b) => nr(a) - nr(b) || (a.ora ?? '').localeCompare(b.ora ?? ''));
   const afisate = props.doarNecontactati ? necontactati(sortate) : sortate;
+  const fara = necontactati(sortate).length;
   return (
-    <section>
-      <h2 class="day sectiune">
-        {props.titlu} ({totalPasageri(sortate)} pax)
-      </h2>
-      {sortate.length === 0 && <p class="muted">Nimic aici.</p>}
-      {sortate.length > 0 && afisate.length === 0 && <p class="muted">Toți au fost contactați.</p>}
-      {afisate.map((r) => {
+    <section class={`sens-${props.sens}`}>
+      <button class="sectiune-cap" aria-expanded={deschis} onClick={comuta}>
+        <span class="sens-semn" aria-hidden="true">{SEMN[props.sens]}</span>
+        <span class="grow">{props.titlu}</span>
+        <span class="muted">{totalPasageri(sortate)} pax</span>
+        <span class="chevron" aria-hidden="true">▶</span>
+      </button>
+      {!deschis && sortate.length > 0 && (
+        <p class="muted sectiune-rezumat">
+          {sortate.length} rezervări{fara > 0 ? ` · ${fara} necontactați` : ''}. Atinge titlul ca să le vezi.
+        </p>
+      )}
+      {deschis && sortate.length === 0 && <p class="muted">Nimic aici.</p>}
+      {deschis && sortate.length > 0 && afisate.length === 0 && <p class="muted">Toți au fost contactați.</p>}
+      {deschis && afisate.map((r) => {
         const card = props.carduri?.get(r.id);
         return (
-        <div key={r.id} class={card ? `rez preluare ${card.stare}${card.urmator ? ' urmator' : ''}` : 'rez'}>
+        <div key={r.id} class={`${card ? `rez preluare ${card.stare}${card.urmator ? ' urmator' : ''}` : 'rez'} sens-${props.sens}`}>
           {(card || props.numere?.has(r.id)) && <span class="rez-nr" aria-hidden="true">{card?.nr ?? props.numere?.get(r.id)}</span>}
           <button class="rez-top" onClick={() => go(`/rezervare/${r.id}`)}>
             <span class="rez-head">
+              <span class="sens-semn" role="img" aria-label={props.sens === 'dus' ? 'Dus' : 'Retur'}>{SEMN[props.sens]}</span>
               {r.ora && <span class="ora">{r.ora}</span>}
               <strong class="rez-nume">{r.nume || '(fără nume)'}</strong>
               <span class="chip">👥 {r.pasageri}</span>
@@ -161,6 +193,7 @@ export function CursaScreen({ id }: { id: string }) {
   const dus = ale.filter((r) => r.directie === 'dus');
   const retur = ale.filter((r) => r.directie === 'retur');
   const sugerat = oreSugerate(ale, setari, cursa.destinatie);
+  const dinAterizare = plecarePentruAterizare(ale, setari, cursa.destinatie);
   // Culorile cardurilor depind de ora curentă: se reîmprospătează din jumătate în jumătate de minut.
   const [, tic] = useState(0);
   useEffect(() => {
@@ -312,6 +345,11 @@ export function CursaScreen({ id }: { id: string }) {
               Propus din zbor: {sugerat.plecare} · aplică
             </button>
           )}
+          {!cursa.plecare && dinAterizare && (
+            <button class="link" onClick={() => set({ plecare: dinAterizare.ora })}>
+              {textPlecarePentruAterizare(dinAterizare)} · aplică
+            </button>
+          )}
         </Field>
         <Field label="Retur de la">
           <input type="time" value={cursa.retur ?? ''} onInput={(e) => set({ retur: e.currentTarget.value || undefined })} />
@@ -369,8 +407,8 @@ export function CursaScreen({ id }: { id: string }) {
       )}
       {cursa.plan && dus.some((r) => r.preluare) && <ButonCircuit plan={cursa.plan} rezervari={dus} />}
 
-      <Sectiune titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} doarNecontactati={doarNecontactati} carduri={carduri} />
-      <Sectiune titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} numere={numereRetur} />
+      <Sectiune sens="dus" cursaId={cursa.id} arePrimul={false} titlu={`Dus: Timișoara → ${cursa.destinatie || '?'}`} lista={dus} doarNecontactati={doarNecontactati} carduri={carduri} />
+      <Sectiune sens="retur" cursaId={cursa.id} arePrimul={dus.length > 0} titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} numere={numereRetur} />
       {opririRetur.length > 0 && (
         <>
           <button class="primary" disabled={lucreazaRetur} onClick={calculeazaRetur}>

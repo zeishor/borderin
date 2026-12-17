@@ -6,6 +6,7 @@ import { ButonLipeste } from '../lipeste';
 import { azi, fmtData } from '../format';
 import { parseMesaje } from '../parser';
 import { aplicaPeCursa, rezervareDinExtras } from '../importa';
+import { plecarePentruAterizare, textPlecarePentruAterizare } from '../ore';
 import { Field, Screen } from '../ui';
 import { useCerePret } from '../cerepret';
 import { aplicaPret, norm, opririCursa, SURSA_MANUALA } from '../preturi';
@@ -15,17 +16,24 @@ export function CursaNoua() {
   const [text, setText] = useState(() => consumaTextPartajat() ?? '');
   const [dataManual, setDataManual] = useState<string>();
   const [destinatieManuala, setDestinatieManuala] = useState<string>();
+  const [aplicaAterizare, setAplicaAterizare] = useState(false);
   const { element, calculeaza } = useCerePret();
 
   const rezultat = useMemo(() => parseMesaje(text), [text]);
   const data = dataManual ?? rezultat.data ?? azi();
   const destinatie = destinatieManuala ?? rezultat.destinatie ?? 'Budapesta';
+  // Doar retur: plecarea propusă ca să ajungi când aterizează ultimul zbor.
+  const dinAterizare = useMemo(
+    () => (rezultat.plecare ? undefined : plecarePentruAterizare(rezultat.rezervari.map((e) => ({ directie: e.directie ?? 'dus', ora: e.ora })), setari, destinatie)),
+    [rezultat, setari, destinatie],
+  );
 
   async function creeaza() {
     const acum = Date.now();
     const id = newId();
     const rezervari = rezultat.rezervari.map((e) => rezervareDinExtras(id, e));
     let cursa = aplicaPeCursa({ id, creat: acum, modificat: acum, data, destinatie }, rezultat, rezervari, getState().setari);
+    if (aplicaAterizare && dinAterizare && !cursa.plecare) cursa = { ...cursa, plecare: dinAterizare.ora };
     cursa = aplicaPret(cursa, await calculeaza(opririCursa(cursa, rezervari)));
     await saveCursa(cursa);
     for (const r of rezervari) await saveRezervare(r);
@@ -68,6 +76,14 @@ export function CursaNoua() {
           {rezultat.plecare ? `, plecare ${rezultat.plecare}` : ''}
           {rezultat.retur ? `, retur ${rezultat.retur}` : ''}.
         </p>
+      )}
+      {dinAterizare && (
+        <div class="card">
+          <p>{textPlecarePentruAterizare(dinAterizare)}.</p>
+          <button class={aplicaAterizare ? 'incaseaza' : ''} onClick={() => setAplicaAterizare(!aplicaAterizare)}>
+            {aplicaAterizare ? `✓ Plecare ${dinAterizare.ora} (apasă ca să renunți)` : `Pune plecarea la ${dinAterizare.ora}`}
+          </button>
+        </div>
       )}
       <Field label="Data">
         <input type="date" value={data} onInput={(e) => setDataManual(e.currentTarget.value)} />

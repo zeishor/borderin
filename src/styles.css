@@ -7,6 +7,10 @@
   --line: #e1e6ee;
   --accent: #1f6feb;
   --accent-soft: #e6f0ff;
+  --dus: #7a4dd8;
+  --dus-soft: #efe9fb;
+  --retur: #0b8fa8;
+  --retur-soft: #def3f7;
   --danger: #c0392b;
   --ok: #12805c;
   --ok-soft: #e3f6ee;
@@ -25,6 +29,10 @@
     --line: #262c37;
     --accent: #5b94ff;
     --accent-soft: #1a2a47;
+    --dus: #a98bff;
+    --dus-soft: #241c3a;
+    --retur: #3cc3dd;
+    --retur-soft: #10303a;
     --danger: #ff6b5e;
     --ok: #4cd1a0;
     --ok-soft: #12302a;
@@ -42,6 +50,10 @@
     --line: #262c37;
     --accent: #5b94ff;
     --accent-soft: #1a2a47;
+    --dus: #a98bff;
+    --dus-soft: #241c3a;
+    --retur: #3cc3dd;
+    --retur-soft: #10303a;
     --danger: #ff6b5e;
     --ok: #4cd1a0;
     --ok-soft: #12302a;
@@ -382,3 +394,47 @@ button.wa, .actiuni button.wa {
   50% { background: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
 }
 @media (prefers-reduced-motion: reduce) { .rez.preluare.urmeaza.urmator { animation: none; } }
+
+/* Dus și retur: fiecare cu culoarea și semnul lui (↗ dus, ↙ retur), pe marginea cardurilor și în titlul secțiunii. */
+.sens-dus { --sens: var(--dus); --sens-soft: var(--dus-soft); }
+.sens-retur { --sens: var(--retur); --sens-soft: var(--retur-soft); }
+.rez.sens-dus, .rez.sens-retur { box-shadow: inset 5px 0 0 var(--sens), var(--shadow); }
+.sens-semn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 1.5em; height: 1.5em; border-radius: 50%; font-weight: 800; font-size: .9rem; line-height: 1;
+  background: var(--sens); color: #fff;
+}
+:root[data-theme="dark"] .sens-semn { color: #10131a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sens-semn { color: #10131a; } }
+.sectiune-cap {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  margin: 18px 0 8px; padding: 12px 14px; border-radius: 14px; border: 0;
+  background: var(--sens-soft); box-shadow: inset 5px 0 0 var(--sens);
+  color: var(--text); font-weight: 700;
+}
+.sectiune-cap .grow { flex: 1; }
+.sectiune-cap .chevron { transition: transform .15s; color: var(--muted); }
+.sectiune-cap[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.sectiune-rezumat { margin: -2px 4px 10px; }
+.chip.sens-dus, .chip.sens-retur { background: var(--sens-soft); color: var(--text); box-shadow: inset 3px 0 0 var(--sens); }
+@media (prefers-reduced-motion: reduce) { .sectiune-cap .chevron { transition: none; } }
+
+/* Acordeoane în lista de curse: Terminate → Decontate → câte o lună, fiecare cu starea ei. */
+.acordeon { margin: 14px 0 6px; }
+.acordeon-cap {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font-weight: 700; box-shadow: var(--shadow);
+}
+.acordeon.nivel-2 > .acordeon-cap { font-weight: 600; font-size: .95rem; padding: 10px 12px; background: var(--bg); box-shadow: none; }
+.acordeon-cap .grow { flex: 1; }
+.acordeon-numar {
+  min-width: 1.7em; padding: 1px 8px; border-radius: 999px; text-align: center; font-size: .8rem; font-weight: 700;
+  background: var(--accent-soft); color: var(--accent);
+}
+.acordeon-cap .chevron { color: var(--muted); transition: transform .15s; }
+.acordeon-cap[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.acordeon-corp { padding: 4px 0 0 10px; border-left: 2px solid var(--line); margin-left: 8px; }
+.acordeon.nivel-2 { margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .acordeon-cap .chevron { transition: none; } }
+.acordeon-corp .acordeon-corp { padding-left: 6px; margin-left: 4px; }

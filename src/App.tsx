@@ -11,12 +11,16 @@ import { ScanScreen } from './screens/ScanScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { DecontIstoric } from './screens/DecontIstoric';
 import { DecontLuna } from './screens/DecontLuna';
+import { DesemnariScreen } from './screens/DesemnariScreen';
+import { useSincronizare } from './whatsapp';
 
 export function App() {
   useStore();
+  useSincronizare();
   const route = useRoute();
 
   if (route === '/cursa-noua') return <CursaNoua />;
+  if (route === '/desemnari') return <DesemnariScreen />;
   if (route === '/decont') return <DecontScreen />;
   if (route === '/decont-istoric') return <DecontIstoric />;
   if (route === '/decont-luna') return <DecontLuna />;

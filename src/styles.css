@@ -239,7 +239,7 @@ pre { white-space: pre-wrap; word-break: break-word; font-size: .85rem; backgrou
 .taburi {
   position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 10px); z-index: 5;
   max-width: 616px; margin: 0 auto;
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   background: var(--surface); border-radius: 22px; box-shadow: 0 8px 28px rgb(16 24 40 / .22);
   padding: 6px; border: 1px solid var(--line);
 }
@@ -438,3 +438,18 @@ button.wa, .actiuni button.wa {
 .acordeon.nivel-2 { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { .acordeon-cap .chevron { transition: none; } }
 .acordeon-corp .acordeon-corp { padding-left: 6px; margin-left: 4px; }
+
+/* Desemnări: lista zilnică de șoferi și mașini. */
+.des-zi { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.des-zi button:not(.link) { padding: 8px 14px; font-size: 1.1rem; }
+.des-zi-titlu { flex: 1; text-align: center; }
+.des-zile { margin-bottom: 8px; }
+.chip.activ { background: var(--accent); color: #fff; }
+.des-rand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.des-ora { font-variant-numeric: tabular-nums; font-weight: 800; min-width: 3.2em; }
+.des-rand-card { padding: 10px 12px; margin-bottom: 8px; }
+.des-eu { border-left: 5px solid var(--accent); }
+.des-msg { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: .92rem; }
+.des-msg.parcare { background: var(--ok-soft, #e1f5e7); color: var(--ok, #15803d); }
+.des-msg.la-sofer { background: var(--warn-soft, #fff1d6); color: var(--warn, #b45309); }
+.des-msg.necunoscut { background: var(--bg); color: var(--muted); }

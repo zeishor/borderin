@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { MESAJE_IMPLICITE, mesajeDin } from './contact';
 import { getAll, put, remove } from './db';
-import type { Bilet, Cheltuiala, Cursa, Decont, Localitate, Masina, Rezervare, Setari } from './types';
+import type { Bilet, Cheltuiala, Cursa, Decont, Desemnare, Localitate, Masina, Rezervare, Setari } from './types';
 
 interface State {
   curse: Cursa[];
@@ -12,12 +12,13 @@ interface State {
   deconturi: Decont[];
   localitati: Localitate[];
   cheltuieli: Cheltuiala[];
+  desemnari: Desemnare[];
 }
 
 const SETARI_ID = 'setari';
 const SETARI_IMPLICITE: Setari = { pragExtraOre: 16, drumInapoiOre: 4.5, oreInainteZbor: 2, drumDusOre: 3, diferentaFusOre: 1, spalatorieMicaRon: 0, spalatorieMareRon: 0, cursuri: {}, leiPeEuroClient: 5.5, mesaje: MESAJE_IMPLICITE, salariuBazaRon: 0, curseLocaleInclusePeLuna: 0, adresaPornire: '', punctGranita: 'Nadlac', minutePreluare: 5, minuteGranita: 20, orsCheie: '', tomtomCheie: '', meteoActiv: true, meteoPrudenta: 1 };
 
-let state: State = { curse: [], rezervari: [], masini: [], setari: SETARI_IMPLICITE, bilete: [], deconturi: [], localitati: [], cheltuieli: [] };
+let state: State = { curse: [], rezervari: [], masini: [], setari: SETARI_IMPLICITE, bilete: [], deconturi: [], localitati: [], cheltuieli: [], desemnari: [] };
 const listeners = new Set<() => void>();
 
 function update(next: Partial<State>) {
@@ -30,7 +31,7 @@ export function newId(): string {
 }
 
 export async function initStore(): Promise<void> {
-  const [curse, rezervari, masini, setari, bilete, deconturi, localitati, cheltuieli] = await Promise.all([
+  const [curse, rezervari, masini, setari, bilete, deconturi, localitati, cheltuieli, desemnari] = await Promise.all([
     getAll<Cursa>('curse'),
     getAll<Rezervare>('rezervari'),
     getAll<Masina>('masini'),
@@ -39,6 +40,7 @@ export async function initStore(): Promise<void> {
     getAll<Decont>('deconturi'),
     getAll<Localitate>('localitati'),
     getAll<Cheltuiala>('cheltuieli'),
+    getAll<Desemnare>('desemnari'),
   ]);
   const salvate = setari.find((s) => s.id === SETARI_ID);
   update({
@@ -49,6 +51,7 @@ export async function initStore(): Promise<void> {
     deconturi,
     localitati,
     cheltuieli,
+    desemnari,
     // Setările salvate de versiuni mai vechi primesc valorile implicite pentru câmpurile noi.
     setari: { ...SETARI_IMPLICITE, ...salvate, mesaje: mesajeDin(salvate) },
   });
@@ -182,4 +185,18 @@ export async function saveCheltuiala(c: Cheltuiala): Promise<void> {
 export async function deleteCheltuiala(id: string): Promise<void> {
   await remove('cheltuieli', id);
   update({ cheltuieli: state.cheltuieli.filter((c) => c.id !== id) });
+}
+
+/** Salvează lista unei zile; o listă nouă pentru aceeași zi o înlocuiește (dispecerul o modifică des în cursul zilei). */
+export async function saveDesemnare(data: string, text: string): Promise<void> {
+  const acum = Date.now();
+  const veche = state.desemnari.find((d) => d.id === data);
+  const next: Desemnare = { id: data, data, text, creat: veche?.creat ?? acum, modificat: acum };
+  await put('desemnari', next);
+  update({ desemnari: upsert(state.desemnari, next) });
+}
+
+export async function deleteDesemnare(id: string): Promise<void> {
+  await remove('desemnari', id);
+  update({ desemnari: state.desemnari.filter((d) => d.id !== id) });
 }

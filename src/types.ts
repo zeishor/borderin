@@ -225,6 +225,11 @@ export interface Setari {
   orsCheie: string;
   /** Cheia Mapbox (gratuită până la 100.000 de elemente/cereri pe lună): durate fără oră și, la nevoie, cu trafic prezis. Rămâne pe telefon (nu intră în backup). */
   mapboxCheie?: string;
+  /** Cum apari în lista zilnică a dispecerului (ex. „Bogdan 2”). */
+  numeLista?: string;
+  /** Adresa scriptului care citește WhatsApp (implicit http://127.0.0.1:8787) și tokenul lui. Tokenul nu intră în backup. */
+  waUrl?: string;
+  waToken?: string;
   /** Cheia TomTom (gratuită): adrese mai bune și durate cu trafic. Dacă există, are prioritate față de openrouteservice. */
   tomtomCheie: string;
   /** Pozițiile alese de șofer pentru adrese greu de găsit, după adresa normalizată: se refolosesc la orice cursă. */
@@ -306,4 +311,15 @@ export interface Decont {
   note?: string;
   /** Ce s-a predat efectiv, pe monede, și ce mai avea șoferul de luat (lei). Lipsește la deconturile vechi. */
   rezultat?: { preda: Record<Moneda, number>; primeste: number };
+}
+
+/** Lista zilnică de desemnări (șofer, oră, mașină) pentru o zi. `id` = data zilei la care se referă lista (YYYY-MM-DD). */
+export interface Desemnare {
+  id: string;
+  /** YYYY-MM-DD, ziua pentru care e lista (cea din ziua precedentă a mesajului). */
+  data: string;
+  /** Ultima versiune a listei, așa cum a scris-o dispecerul (se rescrie la modificări). */
+  text: string;
+  creat: number;
+  modificat: number;
 }

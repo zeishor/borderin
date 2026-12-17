@@ -22,3 +22,8 @@ export function consumaTextPartajat(): string | undefined {
   text = undefined;
   return t;
 }
+
+/** Pregătește un text pentru ecranul „Cursă nouă” (ex. rezervări primite automat de la dispecer). */
+export function seteazaTextPartajat(t: string): void {
+  text = t;
+}

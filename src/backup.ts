@@ -3,7 +3,7 @@ import { initStore } from './store';
 
 const FORMAT = 'borderin-backup';
 
-type Inreg = { id: string; foto?: Blob | string; orsCheie?: string; tomtomCheie?: string; mapboxCheie?: string };
+type Inreg = { id: string; foto?: Blob | string; orsCheie?: string; tomtomCheie?: string; mapboxCheie?: string; waToken?: string };
 type Fisier = { format: typeof FORMAT; versiune: 1; exportat: string; date: Record<string, Inreg[]> };
 
 function inBase64(b: Blob): Promise<string> {
@@ -28,7 +28,7 @@ export async function exporta(): Promise<Blob> {
       lista.map(async (x) => (x.foto instanceof Blob ? { ...x, foto: await inBase64(x.foto) } : x)),
     );
     // Cheia serviciului de rute e secretă: fișierul de backup poate ajunge la altcineva.
-    if (s === 'setari') date[s] = date[s].map(({ orsCheie: _, tomtomCheie: __, mapboxCheie: ___, ...x }) => x);
+    if (s === 'setari') date[s] = date[s].map(({ orsCheie: _, tomtomCheie: __, mapboxCheie: ___, waToken: ____, ...x }) => x);
   }
   const fisier: Fisier = { format: FORMAT, versiune: 1, exportat: new Date().toISOString(), date };
   return new Blob([JSON.stringify(fisier)], { type: 'application/json' });
@@ -72,6 +72,7 @@ export async function importa(f: Fisier): Promise<number> {
         if (veche?.orsCheie) val = { orsCheie: veche.orsCheie, ...val };
         if (veche?.tomtomCheie) val = { tomtomCheie: veche.tomtomCheie, ...val };
         if (veche?.mapboxCheie) val = { mapboxCheie: veche.mapboxCheie, ...val };
+        if (veche?.waToken) val = { waToken: veche.waToken, ...val };
       }
       await put(s as StoreName, val);
       n++;

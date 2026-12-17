@@ -3,6 +3,7 @@ import { back, go, useRoute } from './router';
 
 const TABURI = [
   { ruta: '/', icon: '🚐', nume: 'Curse' },
+  { ruta: '/desemnari', icon: '🗒️', nume: 'Desemnări' },
   { ruta: '/decont', icon: '💼', nume: 'Decont' },
   { ruta: '/setari', icon: '⚙️', nume: 'Setări' },
 ];
@@ -25,7 +26,7 @@ export function Screen(props: {
   title: string;
   backTo?: string;
   action?: ComponentChildren;
-  /** Bara de jos cu cele trei secțiuni principale. */
+  /** Bara de jos cu secțiunile principale. */
   tabs?: boolean;
   /** Antet cu imaginea Borderin (logo + nume) în loc de titlu. */
   banner?: boolean;

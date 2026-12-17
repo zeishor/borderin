@@ -7,6 +7,8 @@ import { areDeIncasat, arePlataIncasata, fmtData, textCheltuieli, textDeIncasat,
 import { amanaBackup, trebuieBackup, trimiteBackup } from '../backup';
 import { necontactati } from '../contact';
 import { Acordeon, numeLuna } from '../acordeon';
+import { seteazaTextPartajat } from '../partajat';
+import { uita, useRezervariNoi } from '../whatsapp';
 import { Screen } from '../ui';
 import { traseu } from '../traseu';
 
@@ -19,6 +21,7 @@ export function ListaCurse() {
   }, []);
 
   const [ascuns, setAscuns] = useState(false);
+  const noi = useRezervariNoi();
   const stare = stari(curse, setari, acum);
   const start = (c: (typeof curse)[number]) => interval(c, setari).start;
   // Întâi ce urmează (în curs și viitoare, cea mai apropiată sus), apoi cursele terminate, cele mai noi sus.
@@ -120,6 +123,23 @@ export function ListaCurse() {
 
   return (
     <Screen title="Borderin" tabs banner>
+      {noi.length > 0 && (
+        <div class="amintire">
+          <span class="grow">
+            📩 {noi.length === 1 ? 'O rezervare nouă' : `${noi.length} rezervări noi`} de la dispecer{noi.some((m) => m.editat) ? ' (unele modificate)' : ''}.
+          </span>
+          <button
+            onClick={() => {
+              seteazaTextPartajat(noi.map((m) => m.text).join('\n'));
+              uita(noi.map((m) => m.id));
+              go('/cursa-noua');
+            }}
+          >
+            Adaugă
+          </button>
+          <button onClick={() => uita(noi.map((m) => m.id))}>Ignoră</button>
+        </div>
+      )}
       {deDecontat > 0 && (
         <div class="amintire">
           <span class="grow">

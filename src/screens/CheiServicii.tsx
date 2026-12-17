@@ -2,12 +2,14 @@ import { useState } from 'preact/hooks';
 import { Fereastra } from '../fereastra';
 import { deblocheaza, ETICHETE, rezumat } from '../kvota';
 import { saveSetari, useStore } from '../store';
+import { sincronizeaza, type StareSincronizare } from '../whatsapp';
 import { Field } from '../ui';
 
 /** Fereastra „Chei pentru servicii de rute": cheile TomTom, Mapbox și openrouteservice și cât s-a folosit din fiecare. */
 export function CheiServicii({ onClose }: { onClose: () => void }) {
   const { setari } = useStore();
   const [, reimprospateaza] = useState(0);
+  const [wa, setWa] = useState<StareSincronizare>();
   return (
     <Fereastra titlu="Chei pentru servicii de rute" onClose={onClose}>
       <Field label="Cheia TomTom (gratuită, recomandată)">
@@ -80,6 +82,33 @@ export function CheiServicii({ onClose }: { onClose: () => void }) {
         . Rămâne pe telefon și nu intră în backup. Fără cheie, duratele sunt doar estimate. La calcularea rutei se trimit la
         openrouteservice numai adresele.
       </p>
+      <Field label="WhatsApp: adresa scriptului">
+        <input
+          value={setari.waUrl ?? ''}
+          placeholder="http://127.0.0.1:8787"
+          onChange={(e) => saveSetari({ ...setari, waUrl: e.currentTarget.value.trim() })}
+        />
+      </Field>
+      <Field label="WhatsApp: token">
+        <input
+          type="password"
+          autocomplete="off"
+          value={setari.waToken ?? ''}
+          onChange={(e) => saveSetari({ ...setari, waToken: e.currentTarget.value.trim() })}
+        />
+      </Field>
+      <p class="muted">
+        Scriptul din tools/whatsapp-citire citește mesajele dispecerului și le dă aplicației doar când îi arăți tokenul lui (fișierul mesaje/token.txt). Listele
+        zilnice ajung singure în „Desemnări”, iar rezervările apar într-un banner ca să le adaugi tu. Tokenul nu intră în backup.
+      </p>
+      <button
+        onClick={async () => {
+          setWa(await sincronizeaza());
+        }}
+      >
+        Testează legătura
+      </button>
+      {wa && <p class="muted">{wa.ok ? `Merge: ${wa.mesaje} mesaje noi primite.` : wa.eroare}</p>}
     </Fereastra>
   );
 }

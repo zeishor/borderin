@@ -1,4 +1,6 @@
 import { adaugaZile } from './desemnari';
+import { parseMesaje } from './parser';
+import type { Cursa, Rezervare } from './types';
 import { getState, saveDesemnare } from './store';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -19,6 +21,31 @@ const K_DUPA = 'borderin.wa.dupa';
 const K_INCEPUT = 'borderin.wa.inceput';
 const K_NOI = 'borderin.wa.noi';
 const ZI = 24 * 3600_000;
+
+const ws = (t: string) => t.replace(/\s+/g, ' ').trim();
+const cifre = (t: string) => t.replace(/\D/g, '').slice(-9);
+
+/** Mesajul e deja în aplicație (sau e despre o zi trecută) dacă toate rezervările din el există (același text, sau același telefon în aceeași zi). */
+export function esteDeja(text: string, rezervari: Rezervare[], curse: Cursa[]): boolean {
+  let extrase;
+  try {
+    extrase = parseMesaje(text).rezervari;
+  } catch {
+    return false;
+  }
+  if (!extrase.length) return false;
+  const data = new Map(curse.map((c) => [c.id, c.data]));
+  const azi = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(new Date());
+  return extrase.every((e) => {
+    if (e.data && e.data < azi) return true; // cursă trecută: nu mai are rost în banner
+    const tel = e.telefoane.map((t) => cifre(t.numar)).filter((x) => x.length >= 7);
+    return rezervari.some(
+      (r) =>
+        (r.textOriginal && ws(r.textOriginal) === ws(e.textOriginal)) ||
+        (e.data && data.get(r.cursaId) === e.data && r.telefoane.some((t) => tel.includes(cifre(t.numar)))),
+    );
+  });
+}
 
 /** Lista zilnică se scrie în ziua dinainte: ziua ei = data mesajului (ora României) + 1. */
 export function zilaListei(oraIso: string): string {
@@ -76,12 +103,13 @@ export async function sincronizeaza(): Promise<StareSincronizare | undefined> {
     if (!r.ok) throw new Error(r.status === 401 ? 'Tokenul nu se potrivește.' : `Răspuns ${r.status}.`);
     const { mesaje } = (await r.json()) as { mesaje: MesajWa[] };
     let max = dupa;
-    const noi = rezervariNoi();
+    const { rezervari, curse } = getState();
+    const noi = rezervariNoi().filter((m) => !esteDeja(m.text, rezervari, curse));
     for (const m of [...mesaje].sort((a, b) => a.mod - b.mod)) {
       max = Math.max(max, m.mod);
       if (m.sursa === 'lista') {
         await saveDesemnare(zilaListei(m.ora), m.text);
-      } else if (m.mod >= inceput - 6 * 3600_000) {
+      } else if (m.mod >= inceput - 6 * 3600_000 && !esteDeja(m.text, rezervari, curse)) {
         const i = noi.findIndex((x) => x.id === m.id);
         if (i >= 0) noi[i] = m;
         else noi.push(m);

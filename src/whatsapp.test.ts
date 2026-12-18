@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { zilaListei } from './whatsapp';
+import { esteDeja, zilaListei } from './whatsapp';
 
 describe('ziua listei', () => {
   it('lista trimisă azi (ora României) e pentru mâine', () => {
@@ -19,5 +19,18 @@ describe('sincronizare', () => {
   it('fără token nu face nimic', async () => {
     const { sincronizeaza } = await import('./whatsapp');
     expect(await sincronizeaza()).toBeUndefined();
+  });
+});
+
+describe('esteDeja', () => {
+  const linie = 'Ion Test\t0700111222\t2099-05-01\tTimisoara - Budapesta\tFR1234 10:00\t50 euro';
+  it('recunoaște o rezervare deja adăugată după telefon și zi', () => {
+    const rez = { id: 'r', cursaId: 'c', telefoane: [{ numar: '0700 111 222' }], textOriginal: 'altceva' } as never;
+    const cursa = { id: 'c', data: '2099-05-01' } as never;
+    expect(esteDeja(linie, [rez], [cursa])).toBe(true);
+    expect(esteDeja(linie, [], [])).toBe(false);
+  });
+  it('ignoră rezervările din zile trecute', () => {
+    expect(esteDeja(linie.replace('2099-05-01', '2020-05-01'), [], [])).toBe(true);
   });
 });

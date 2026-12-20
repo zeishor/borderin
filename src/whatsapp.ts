@@ -155,26 +155,37 @@ async function sincronizeazaZboruri(baza: string, token: string): Promise<void> 
     signal: AbortSignal.timeout(4000),
   });
   if (!r.ok) return;
-  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: CodDedus[]; sugestii?: SugestiiZbor[] };
+  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: CodDedus[]; sugestii?: SugestiiZbor[]; stari?: { rid: string; text: string }[] };
   infoZboruri = new Map(raspuns.zboruri.map((z) => [z.id, z]));
   await completeazaCoduri(raspuns.deduse ?? []);
   await salveazaSugestii(raspuns.sugestii ?? []);
+  await salveazaStariCautare(raspuns.stari ?? []);
 }
 
 export interface SugestiiZbor {
   rid: string;
-  zboruri: { zbor: string; de: string; programat?: string; diferenta: number }[];
+  zboruri: { zbor: string; de: string; programat?: string; diferenta: number; oras?: boolean }[];
 }
 
 /** Păstrează pe rezervare lista de zboruri posibile (doar la rezervările fără cod); o golește când nu mai e cazul. */
 export async function salveazaSugestii(sugestii: SugestiiZbor[]): Promise<void> {
   const dupaRid = new Map(sugestii.map((s) => [s.rid, s.zboruri]));
   for (const r of getState().rezervari) {
-    const noi = r.zbor && !r.zborIncert ? undefined : dupaRid.get(r.id)?.filter((z) => /^[A-Z0-9]{2}\d{1,4}$/.test(z.zbor) && /^[A-Z]{3}$/.test(z.de)).slice(0, 10);
+    const noi = r.zbor && !r.zborIncert ? undefined : dupaRid.get(r.id)?.filter((z) => /^[A-Z0-9]{2}\d{1,4}$/.test(z.zbor) && /^[A-Z]{3}$/.test(z.de)).slice(0, 10).map((z) => ({ ...z, oras: z.oras ? true : undefined }));
     const vechi = r.zborSugestii;
     if (JSON.stringify(vechi ?? null) === JSON.stringify(noi?.length ? noi : null)) continue;
     if (!vechi && !noi?.length) continue;
     await saveRezervare({ ...r, zborSugestii: noi?.length ? noi : undefined });
+  }
+}
+
+/** Păstrează pe rezervările fără cod ce a făcut scriptul cu căutarea (și curăță când rezervarea are cod). */
+export async function salveazaStariCautare(stari: { rid: string; text: string }[]): Promise<void> {
+  const dupaRid = new Map(stari.map((x) => [x.rid, String(x.text).slice(0, 300)]));
+  for (const r of getState().rezervari) {
+    const nou = r.zbor && !r.zborIncert ? undefined : dupaRid.get(r.id);
+    if (r.zborCautare === nou) continue;
+    await saveRezervare({ ...r, zborCautare: nou });
   }
 }
 

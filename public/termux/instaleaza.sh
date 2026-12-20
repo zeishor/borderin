@@ -196,11 +196,11 @@ function pornesteServer() {
       if (req.method === 'POST') {
         citesteCorp(req)
           .then((t) => (({ zboruri, cautari, chei, necautate }) => (urmaritor.seteazaChei(chei), urmaritor.seteaza(zboruri ?? []), urmaritor.seteazaCautari(cautari ?? []), urmaritor.seteazaNecautate(necautate)))(JSON.parse(t)))
-          .then(() => (noteazaRezumat(), res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ zboruri: urmaritor.rezultate(), deduse: urmaritor.deduse(), sugestii: urmaritor.sugestii() }))))
+          .then(() => (noteazaRezumat(), res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ zboruri: urmaritor.rezultate(), deduse: urmaritor.deduse(), sugestii: urmaritor.sugestii(), stari: urmaritor.stari() }))))
           .catch((e) => (console.log(`Zboruri: cererea din aplicație a eșuat (${e?.message ?? e}).`), res.writeHead(400).end('corp')));
         return;
       }
-      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ zboruri: urmaritor.rezultate(), deduse: urmaritor.deduse(), sugestii: urmaritor.sugestii() }));
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ zboruri: urmaritor.rezultate(), deduse: urmaritor.deduse(), sugestii: urmaritor.sugestii(), stari: urmaritor.stari() }));
     }
     if (url.pathname !== '/mesaje') return res.writeHead(404).end();
     const dupa = Number(url.searchParams.get('dupa') ?? 0);
@@ -407,24 +407,32 @@ export function candidatiDinTabla(json, { aeroporturi, aterizareMs }, toleranta 
  * Zboruri care aterizează în jurul orei rezervării, de la ORICE aeroport (orașul din rezervare poate fi greșit), fără cele deja
  * luate de altă rezervare. Nu se completează nimic singur: aplicația le arată și alegi tu după ce afli de la pasager.
  */
-export function sugestiiDinTabla(json, { aterizareMs }, excluse = new Set(), toleranta = TOLERANTA_CAUTARE_MIN, maxim = 10) {
-  const gasite = [];
+export function sugestiiDinTabla(json, { aterizareMs, aeroporturi = [] }, excluse = new Set(), toleranta = TOLERANTA_CAUTARE_MIN, maxim = 10) {
+  const dupaOra = [];
+  const dinOras = [];
   for (const f of json?.arrivals ?? []) {
     const cod = f?.number ? faraSpatii(f.number) : '';
     const plecare = f?.departure?.airport?.iata;
     if (!cod || !/^[A-Z]{3}$/.test(plecare ?? '') || excluse.has(cod)) continue;
     const ore = [f?.arrival?.scheduledTime?.utc, f?.arrival?.revisedTime?.utc].map((x) => Date.parse(x ?? '')).filter(Number.isFinite);
     if (!ore.length) continue;
-    const diferenta = Math.min(...ore.map((o) => Math.abs(o - aterizareMs) / MINUT));
-    if (diferenta <= toleranta) gasite.push({ zbor: cod, de: plecare, programat: localDin(f.arrival.scheduledTime?.local), diferenta: Math.round(diferenta) });
+    const diferenta = Math.round(Math.min(...ore.map((o) => Math.abs(o - aterizareMs) / MINUT)));
+    const z = { zbor: cod, de: plecare, programat: localDin(f.arrival.scheduledTime?.local), diferenta };
+    // Ora din rezervare poate fi cea greșită: zborurile de la orașul din rezervare se arată și dacă diferă de oră (în ±6 ore).
+    if (aeroporturi.includes(plecare) && diferenta <= SUGESTII_ORAS_MIN) dinOras.push({ ...z, oras: true });
+    else if (diferenta <= toleranta) dupaOra.push(z);
   }
-  return [...new Map(gasite.sort((a, b) => a.diferenta - b.diferenta).map((g) => [g.zbor, g])).values()].slice(0, maxim);
+  const unice = (v) => [...new Map(v.sort((a, b) => a.diferenta - b.diferenta).map((g) => [g.zbor, g])).values()];
+  return [...unice(dinOras).slice(0, 5), ...unice(dupaOra)].slice(0, maxim);
 }
+
+/** Cât de departe de ora rezervării căutăm zboruri de la orașul din rezervare, pentru lista de ales (minute). */
+export const SUGESTII_ORAS_MIN = 360;
 
 /** Cât poate diferi ora din rezervare de ora zborului: dispecerii o rotunjesc sau o iau dintr-o versiune mai veche a orarului. */
 export const TOLERANTA_CAUTARE_MIN = 30;
 /** Se schimbă când se schimbă regulile căutării: intrările făcute cu reguli vechi se caută din nou. */
-const VERSIUNE_CAUTARE = 3;
+const VERSIUNE_CAUTARE = 4;
 const CAUTARE_INCEPE_ORE = 8; // nu căutăm cu o zi înainte, ci cu câteva ore înainte de aterizare
 const CAUTARE_REINCERCARE_ORE = 2;
 const CAUTARE_INCERCARI = 6;
@@ -632,6 +640,16 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
 
   /** Doar potrivirile fără dubii (un singur zbor) se întorc aplicației; la mai multe candidați nu completăm nimic. */
   const deduse = () => cautari.filter((c) => c.gasit).map((c) => ({ rid: c.rid, ...c.gasit }));
+  /** Ce a făcut scriptul cu fiecare căutare: se arată în aplicație, ca să se vadă de ce o rezervare n-are (încă) cod. */
+  const stari = () =>
+    cautari.map((c) => ({
+      rid: c.rid,
+      text: c.gasit
+        ? `găsit ${c.gasit.zbor}${c.gasit.probabil ? ' (probabil)' : ''}, programat ${hhmm(c.gasit.programat)}`
+        : c.incercari
+          ? `încercarea ${c.incercari}/${CAUTARE_INCERCARI}: ${c.motiv ?? 'negăsit'}`.slice(0, 300)
+          : `prima căutare la ${hhmm(localBudapesta(c.urmator))} (ora Budapestei)`,
+    }));
   const sugestii = () => cautari.filter((c) => (!c.gasit || c.gasit.probabil) && c.sugestii?.length).map((c) => ({ rid: c.rid, zboruri: c.sugestii }));
 
   /** Cheile vin de la aplicație (introduse în Setări). Se păstrează în chei-zboruri.json, doar pentru tine; cele goale nu schimbă nimic. */
@@ -700,7 +718,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
           const r = alegeCod(json, c);
           c.motiv = r.motiv;
           const luate = new Set([...zboruri.map((z) => z.zbor), ...cautari.filter((x) => x.gasit && x !== c).map((x) => x.gasit.zbor)]);
-          c.sugestii = r.sigur ? undefined : sugestiiDinTabla(json, c, luate).map(({ zbor, de, programat, diferenta }) => ({ zbor, de, programat, diferenta }));
+          c.sugestii = r.sigur ? undefined : sugestiiDinTabla(json, c, luate).map(({ zbor, de, programat, diferenta, oras }) => ({ zbor, de, programat, diferenta, ...(oras ? { oras: true } : {}) }));
           const eticheta = `  rezervarea ${c.rid.slice(0, 6)} (${c.aeroporturi.join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}):`;
           if (r.gasit) {
             c.gasit = { zbor: r.gasit.zbor, de: r.gasit.de, programat: r.gasit.programat, probabil: !r.sigur || undefined };
@@ -828,7 +846,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
     return { zboruri: zboruri.length, prima: urmatoare.length ? Math.min(...urmatoare) : undefined, faraCod: cautari.filter((c) => !c.gasit).length, aerodatabox: Boolean(chei.aerodatabox), aviationstack: Boolean(chei.aviationstack) };
   }
 
-  return { seteaza, seteazaCautari, seteazaNecautate, seteazaChei, rezumat, detalii, deduse, sugestii, rezultate, verifica, porneste };
+  return { seteaza, seteazaCautari, seteazaNecautate, seteazaChei, rezumat, detalii, deduse, sugestii, stari, rezultate, verifica, porneste };
 }
 BORDERIN_ZB_SFARSIT
 

@@ -19,7 +19,7 @@ export function RezervareScreen({ id }: { id: string }) {
     set({ telefoane: r.telefoane.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
   const text = (k: 'zbor' | 'orasZbor' | 'preluare' | 'lasare' | 'observatii' | 'eticheta') => ({
     value: r[k] ?? '',
-    onInput: (e: Event) => set({ [k]: (e.currentTarget as HTMLInputElement).value || undefined, ...(k === 'zbor' ? { zborDedus: undefined } : {}) }),
+    onInput: (e: Event) => set({ [k]: (e.currentTarget as HTMLInputElement).value || undefined, ...(k === 'zbor' ? { zborDedus: undefined, zborIncert: undefined, zborOraProgramata: undefined } : {}) }),
   });
 
   async function sterge() {
@@ -48,7 +48,7 @@ export function RezervareScreen({ id }: { id: string }) {
         <Field label="Ora">
           <input type="time" value={r.ora ?? ''} onInput={(e) => set({ ora: e.currentTarget.value || undefined })} />
         </Field>
-        <Field label={r.zborDedus ? 'Cod zbor (găsit automat după oraș și oră)' : 'Cod zbor'}>
+        <Field label={r.zborIncert ? 'Cod zbor (PROBABIL, găsit automat: verifică-l)' : r.zborDedus ? 'Cod zbor (găsit automat după oraș și oră)' : 'Cod zbor'}>
           <input {...text('zbor')} />
         </Field>
         <Field label={r.directie === 'dus' ? 'Zbor spre' : 'Zbor de la / către'}>

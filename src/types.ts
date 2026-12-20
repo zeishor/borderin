@@ -75,6 +75,10 @@ export interface Rezervare {
   zbor?: string;
   /** Codul a fost găsit automat în tabla de sosiri (după oraș și oră), nu scris de tine. */
   zborDedus?: boolean;
+  /** Codul găsit automat e doar probabil (singurul zbor din zonă, dar ora diferă mult de cea din rezervare): de verificat. */
+  zborIncert?: boolean;
+  /** Ora programată a zborului găsit automat, HH:MM (ora Budapestei), dacă diferă de ora din rezervare. */
+  zborOraProgramata?: string;
   /** Orașul/aeroportul zborului, cum scrie în mesaj (ex. Cagliari, STR, BRISTOL). La dus e destinația zborului. */
   orasZbor?: string;
   preluare?: string;

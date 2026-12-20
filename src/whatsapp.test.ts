@@ -91,6 +91,16 @@ describe('rezervări de retur fără cod de zbor', () => {
     expect(zboruri.map((z) => z.zbor)).toEqual(['FR1']);
   });
 
+  it('un cod găsit automat se urmărește după ora lui programată, nu după cea din rezervare', async () => {
+    const acum = Date.parse('2026-12-20T10:00:00Z');
+    const lista = await zboruriDeUrmarit(
+      [{ id: '1', cursaId: 'c1', directie: 'retur', ora: '21:30', zbor: 'FR1421', zborOraProgramata: '21:50' } as never],
+      [{ id: 'c1', data: '2026-12-20' }] as never[],
+      acum,
+    );
+    expect(lista.zboruri[0].aterizareMs).toBe(Date.parse('2026-12-20T20:50:00Z'));
+  });
+
   it('rezervările de ieri sau deja aterizate nu se caută și nu apar ca „necăutate”', async () => {
     const acum = Date.parse('2026-12-20T20:00:00Z'); // 21:00 la Budapesta
     const c = [{ id: 'ieri', data: '2026-12-19' }, { id: 'azi', data: '2026-12-20' }] as never[];

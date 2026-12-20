@@ -185,6 +185,7 @@ h2.day.separator { margin-top: 28px; }
 .chip.zbor.zbor-gri { background: var(--neutru-soft); color: var(--muted); }
 .chip.zbor.zbor-verde { background: var(--ok-soft); color: var(--ok); }
 .chip.zbor.zbor-rosu { background: var(--danger-soft); color: var(--danger); }
+.chip.zbor.zbor-incert { outline: 1px dashed currentColor; outline-offset: -1px; }
 .zbor-delta { margin-left: 6px; padding-left: 6px; border-left: 1px solid currentColor; font-variant-numeric: tabular-nums; }
 .pill { display: inline-flex; padding: 4px 12px; border-radius: 999px; font-size: .82rem; font-weight: 700; }
 .pill.de-incasat { background: var(--warn-soft); color: var(--warn); }

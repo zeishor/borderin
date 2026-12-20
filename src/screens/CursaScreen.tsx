@@ -91,8 +91,11 @@ function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: bo
                 {r.zbor && (() => {
                   const { clasa, delta, titlu } = stareChipZbor(infoZborRezervare(r));
                   return (
-                    <span class={`chip zbor zbor-${clasa}`} title={r.zborDedus ? `${titlu} · cod găsit automat după oraș și oră` : titlu}>
-                      ✈ {r.zbor}
+                    <span
+                      class={`chip zbor zbor-${clasa}${r.zborIncert ? ' zbor-incert' : ''}`}
+                      title={r.zborIncert ? `${titlu} · cod PROBABIL, găsit automat (ora diferă de cea din rezervare): verifică-l` : r.zborDedus ? `${titlu} · cod găsit automat după oraș și oră` : titlu}
+                    >
+                      ✈ {r.zbor}{r.zborIncert ? ' ?' : ''}
                       {delta && <span class="zbor-delta">{delta}</span>}
                     </span>
                   );

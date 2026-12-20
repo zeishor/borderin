@@ -431,6 +431,29 @@ export function descrieNepotrivire(json, { aeroporturi, aterizareMs }) {
   return parti.join('; ');
 }
 
+/** Dacă un singur zbor de la acele aeroporturi aterizează în ±3 ore, e probabil el (orarul a fost schimbat). Nu se completează „sigur”. */
+export const TOLERANTA_PROBABIL_MIN = 90;
+
+/**
+ * Alege codul pentru o rezervare fără cod: sigur dacă un singur zbor e la cel mult 30 de minute (sau unul e la cel mult 10 minute
+ * și următorul cu cel puțin 20 de minute mai departe); „probabil” dacă nu e nimic aproape, dar e un singur zbor în ±3 ore.
+ * Întoarce { gasit, sigur } sau { motiv, tip: 'maiMulti' | 'niciunZbor' }.
+ */
+export function alegeCod(json, c) {
+  const aproape = candidatiDinTabla(json, c);
+  const lista = (v) => v.map((x) => `${x.zbor} (${Math.round(x.diferenta)} min)`).join(', ');
+  if (aproape.length === 1) return { gasit: aproape[0], sigur: true };
+  if (aproape.length > 1) {
+    const [a, b] = aproape;
+    if (a.diferenta <= 10 && b.diferenta - a.diferenta >= 20) return { gasit: a, sigur: true };
+    return { tip: 'maiMulti', motiv: `mai mulți candidați: ${lista(aproape)}` };
+  }
+  const larg = candidatiDinTabla(json, c, TOLERANTA_PROBABIL_MIN);
+  if (larg.length === 1) return { gasit: larg[0], sigur: false };
+  if (larg.length > 1) return { tip: 'maiMulti', motiv: `mai mulți candidați în ±90 de minute: ${lista(larg)}` };
+  return { tip: 'niciunZbor', motiv: `negăsit — ${descrieNepotrivire(json, c)}` };
+}
+
 /** Prima verificare: la jumătatea zborului, între 25 și 90 de minute înainte de aterizare. */
 export function primaVerificare(aterizareMs, durataMin) {
   return aterizareMs - Math.min(90, Math.max(25, durataMin / 2)) * MINUT;
@@ -649,34 +672,28 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
         if (ramase != null) cota = { ...cota, aerodatabox_ramase: ramase };
         if (status === 402 || status === 403) cota = epuizat(cota, 'aerodatabox');
         let gasite = 0;
-        const motive = { maiMulti: 0, oraDiferita: [], niciunZbor: 0 };
+        let probabile = 0;
+        const motive = { maiMulti: 0, niciunZbor: 0 };
         for (const c of grup) {
           c.incercari++;
           c.urmator = t + CAUTARE_REINCERCARE_ORE * 3600_000;
           if (status !== 200) continue;
-          const candidati = candidatiDinTabla(json, c);
-          c.motiv = undefined;
-          if (candidati.length === 1) {
-            c.gasit = { zbor: candidati[0].zbor, de: candidati[0].de, programat: candidati[0].programat };
+          const r = alegeCod(json, c);
+          c.motiv = r.motiv;
+          const eticheta = `  rezervarea ${c.rid.slice(0, 6)} (${c.aeroporturi.join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}):`;
+          if (r.gasit) {
+            c.gasit = { zbor: r.gasit.zbor, de: r.gasit.de, programat: r.gasit.programat, probabil: !r.sigur || undefined };
             gasite++;
-            if (verbos) log(`  rezervarea ${c.rid.slice(0, 6)} (${c.aeroporturi.join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}): găsit ${c.gasit.zbor} de la ${c.gasit.de}, programat ${hhmm(c.gasit.programat)}`);
-          }
-          else if (candidati.length > 1) {
-            motive.maiMulti++;
-            c.motiv = `mai mulți candidați: ${candidati.map((x) => `${x.zbor} (${Math.round(x.diferenta)} min)`).join(', ')}`;
-            if (verbos) log(`  rezervarea ${c.rid.slice(0, 6)} (${[...c.aeroporturi].join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}): mai mulți candidați: ${candidati.map((x) => `${x.zbor} (${Math.round(x.diferenta)} min)`).join(', ')}`);
-          }
-          else {
-            const aproape = candidatiDinTabla(json, c, 120);
-            if (aproape.length) motive.oraDiferita.push(Math.round(aproape[0].diferenta));
-            else motive.niciunZbor++;
-            c.motiv = `negăsit — ${descrieNepotrivire(json, c)}`;
-            if (verbos) log(`  rezervarea ${c.rid.slice(0, 6)} (${c.aeroporturi.join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}): ${c.motiv}`);
+            if (!r.sigur) probabile++;
+            if (verbos) log(`${eticheta} ${r.sigur ? 'găsit' : 'PROBABIL (singurul zbor din zonă, ora diferă mult; verifică)'} ${c.gasit.zbor} de la ${c.gasit.de}, programat ${hhmm(c.gasit.programat)} (diferență ${Math.round(r.gasit.diferenta)} min)`);
+          } else {
+            motive[r.tip]++;
+            if (verbos) log(`${eticheta} ${r.motiv}`);
           }
         }
         const nepotrivite = grup.length - gasite;
-        const detalii = nepotrivite && status === 200 ? ` Restul: ${motive.maiMulti} cu mai mulți candidați, ${motive.oraDiferita.length} cu ora diferită${motive.oraDiferita.length ? ` (cel mai apropiat zbor la ${motive.oraDiferita.join(', ')} min)` : ''}, ${motive.niciunZbor} fără niciun zbor de la acel aeroport.` : '';
-        log(`Căutare coduri: ${status === 200 ? `${gasite} din ${grup.length} rezervări potrivite fără dubii.${detalii}` : `răspuns ${status}`}${ramase != null ? ` (AeroDataBox: ${ramase} unități rămase)` : ''}`);
+        const detalii = (nepotrivite && status === 200 ? ` Restul: ${motive.maiMulti} cu mai mulți candidați, ${motive.niciunZbor} fără niciun zbor potrivit de la acel aeroport.` : '') + (probabile ? ` (${probabile} dintre cele găsite sunt doar probabile.)` : '');
+        log(`Căutare coduri: ${status === 200 ? `${gasite} din ${grup.length} rezervări potrivite.${detalii}` : `răspuns ${status}`}${ramase != null ? ` (AeroDataBox: ${ramase} unități rămase)` : ''}`);
       } catch (e) {
         log(`Căutare coduri: eroare de rețea (${e.name}).`);
         break;

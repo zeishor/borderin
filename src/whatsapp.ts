@@ -121,7 +121,8 @@ export async function zboruriDeUrmarit(rezervari: Rezervare[], curse: Cursa[], a
     const zbor = codZbor(r.zbor);
     if (!/^[A-Z0-9]{2}\d{1,4}$/.test(zbor) || vazute.has(`${zbor}|${data}`)) continue;
     vazute.add(`${zbor}|${data}`);
-    lista.push({ zbor, data, aterizareMs: msDinLocal(data, r.ora), durataMin: DURATA_IMPLICITA_MIN, sosire: 'BUD', oras: r.orasZbor });
+    // La un cod găsit automat, ora programată a zborului poate diferi de cea din rezervare (orar schimbat): urmărim după ea.
+    lista.push({ zbor, data, aterizareMs: msDinLocal(data, r.zborOraProgramata ?? r.ora), durataMin: DURATA_IMPLICITA_MIN, sosire: 'BUD', oras: r.orasZbor });
   }
   const cautari: CautareCod[] = [];
   if (lista.some((z) => z.oras) || faraCod.length) {
@@ -154,17 +155,26 @@ async function sincronizeazaZboruri(baza: string, token: string): Promise<void> 
     signal: AbortSignal.timeout(4000),
   });
   if (!r.ok) return;
-  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: { rid: string; zbor: string }[] };
+  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: CodDedus[] };
   infoZboruri = new Map(raspuns.zboruri.map((z) => [z.id, z]));
   await completeazaCoduri(raspuns.deduse ?? []);
 }
 
+/** Un cod găsit de script: `probabil` când ora zborului diferă mult de cea din rezervare; `programat` e „2026-12-20 21:50” (ora Budapestei). */
+export interface CodDedus {
+  rid: string;
+  zbor: string;
+  programat?: string;
+  probabil?: boolean;
+}
+
 /** Completează codul de zbor găsit de script, doar la rezervările care încă nu au unul (niciodată peste ce ai scris tu). */
-export async function completeazaCoduri(deduse: { rid: string; zbor: string }[]): Promise<void> {
+export async function completeazaCoduri(deduse: CodDedus[]): Promise<void> {
   for (const d of deduse) {
     const r = getState().rezervari.find((x) => x.id === d.rid);
     if (!r || r.zbor || !/^[A-Z0-9]{2}\d{1,4}$/.test(d.zbor)) continue;
-    await saveRezervare({ ...r, zbor: d.zbor, zborDedus: true });
+    const ora = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(d.programat ?? '') ? d.programat!.slice(11, 16) : undefined;
+    await saveRezervare({ ...r, zbor: d.zbor, zborDedus: true, zborIncert: d.probabil ? true : undefined, zborOraProgramata: ora && ora !== r.ora ? ora : undefined });
   }
 }
 

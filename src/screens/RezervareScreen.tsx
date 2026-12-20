@@ -19,7 +19,7 @@ export function RezervareScreen({ id }: { id: string }) {
     set({ telefoane: r.telefoane.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
   const text = (k: 'zbor' | 'orasZbor' | 'preluare' | 'lasare' | 'observatii' | 'eticheta') => ({
     value: r[k] ?? '',
-    onInput: (e: Event) => set({ [k]: (e.currentTarget as HTMLInputElement).value || undefined, ...(k === 'zbor' ? { zborDedus: undefined, zborIncert: undefined, zborOraProgramata: undefined } : {}) }),
+    onInput: (e: Event) => set({ [k]: (e.currentTarget as HTMLInputElement).value || undefined, ...(k === 'zbor' ? { zborDedus: undefined, zborIncert: undefined, zborSugestii: undefined, zborOraProgramata: undefined } : {}) }),
   });
 
   async function sterge() {
@@ -55,6 +55,29 @@ export function RezervareScreen({ id }: { id: string }) {
           <input {...text('orasZbor')} />
         </Field>
       </div>
+
+      {r.zborSugestii && r.zborSugestii.length > 0 && (!r.zbor || r.zborIncert) && (
+        <div class="sugestii-zbor">
+          <p class="muted">Zboruri care aterizează în jurul orei {r.ora ?? ''} (ora Budapestei), de la orice aeroport. Alege-l pe cel corect după ce afli de la pasager:</p>
+          <div class="chips">
+            {r.zborSugestii
+              .filter((z) => !rezervari.some((x) => x.id !== r.id && x.cursaId === r.cursaId && x.zbor === z.zbor))
+              .map((z) => {
+                const ora = z.programat?.slice(11, 16);
+                return (
+                  <button
+                    type="button"
+                    class="chip zbor zbor-gri"
+                    onClick={() => set({ zbor: z.zbor, zborDedus: undefined, zborIncert: undefined, zborSugestii: undefined, zborOraProgramata: ora && ora !== r.ora ? ora : undefined })}
+                  >
+                    ✈ {z.zbor} · {z.de}
+                    {ora ? ` · ${ora}` : ''}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {r.zbor && linkZbor(r.zbor) && (
         <p>

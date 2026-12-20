@@ -68,7 +68,10 @@ describe('zboruri de urmărit', () => {
     expect(stare({ estimat: '2026-12-20T07:20', intarziere: -5 })).toMatchObject({ clasa: 'verde', delta: '−5' });
     expect(stare({ estimat: '2026-12-20T07:25', intarziere: 0 })).toEqual(expect.objectContaining({ clasa: 'verde', delta: undefined }));
     expect(stare({ status: 'aterizat', estimat: '2026-12-20T07:22', intarziere: -3 }).titlu).toContain('Aterizat 07:22');
-    expect(stare({ plecat: false, estimat: '2026-12-20T07:25', intarziere: 0 }).clasa).toBe('gri');
+    // Înainte de decolare, dacă există o estimare, chipul se colorează deja (se actualizează la următoarele verificări).
+    expect(stare({ status: 'programat', plecat: false, estimat: '2026-12-20T07:40', intarziere: 15 })).toMatchObject({ clasa: 'rosu', delta: '+15' });
+    expect(stare({ status: 'programat', plecat: false, estimat: '2026-12-20T07:25', intarziere: 0 }).titlu).toContain('Estimare înainte de decolare');
+    expect(stare({ plecat: false, estimat: undefined, intarziere: undefined }).clasa).toBe('gri');
     expect(stare({ estimat: undefined, intarziere: undefined }).clasa).toBe('gri');
     expect(stare({ status: 'anulat' })).toMatchObject({ clasa: 'rosu', delta: 'anulat' });
     expect(stareChipZbor(undefined).clasa).toBe('gri');

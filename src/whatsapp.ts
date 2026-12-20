@@ -155,9 +155,27 @@ async function sincronizeazaZboruri(baza: string, token: string): Promise<void> 
     signal: AbortSignal.timeout(4000),
   });
   if (!r.ok) return;
-  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: CodDedus[] };
+  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: CodDedus[]; sugestii?: SugestiiZbor[] };
   infoZboruri = new Map(raspuns.zboruri.map((z) => [z.id, z]));
   await completeazaCoduri(raspuns.deduse ?? []);
+  await salveazaSugestii(raspuns.sugestii ?? []);
+}
+
+export interface SugestiiZbor {
+  rid: string;
+  zboruri: { zbor: string; de: string; programat?: string; diferenta: number }[];
+}
+
+/** Păstrează pe rezervare lista de zboruri posibile (doar la rezervările fără cod); o golește când nu mai e cazul. */
+export async function salveazaSugestii(sugestii: SugestiiZbor[]): Promise<void> {
+  const dupaRid = new Map(sugestii.map((s) => [s.rid, s.zboruri]));
+  for (const r of getState().rezervari) {
+    const noi = r.zbor && !r.zborIncert ? undefined : dupaRid.get(r.id)?.filter((z) => /^[A-Z0-9]{2}\d{1,4}$/.test(z.zbor) && /^[A-Z]{3}$/.test(z.de)).slice(0, 10);
+    const vechi = r.zborSugestii;
+    if (JSON.stringify(vechi ?? null) === JSON.stringify(noi?.length ? noi : null)) continue;
+    if (!vechi && !noi?.length) continue;
+    await saveRezervare({ ...r, zborSugestii: noi?.length ? noi : undefined });
+  }
 }
 
 /** Un cod găsit de script: `probabil` când ora zborului diferă mult de cea din rezervare; `programat` e „2026-12-20 21:50” (ora Budapestei). */
@@ -174,7 +192,7 @@ export async function completeazaCoduri(deduse: CodDedus[]): Promise<void> {
     const r = getState().rezervari.find((x) => x.id === d.rid);
     if (!r || r.zbor || !/^[A-Z0-9]{2}\d{1,4}$/.test(d.zbor)) continue;
     const ora = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(d.programat ?? '') ? d.programat!.slice(11, 16) : undefined;
-    await saveRezervare({ ...r, zbor: d.zbor, zborDedus: true, zborIncert: d.probabil ? true : undefined, zborOraProgramata: ora && ora !== r.ora ? ora : undefined });
+    await saveRezervare({ ...r, zbor: d.zbor, zborDedus: true, zborIncert: d.probabil ? true : undefined, zborSugestii: d.probabil ? r.zborSugestii : undefined, zborOraProgramata: ora && ora !== r.ora ? ora : undefined });
   }
 }
 
@@ -189,16 +207,16 @@ export function infoZborRezervare(r: Rezervare): InfoZbor | undefined {
 export const PRAG_INTARZIERE_MIN = 10;
 
 /**
- * Cum arată chipul cu codul de zbor: gri fără date (nu a plecat sau n-avem estimare), verde la timp sau mai devreme,
+ * Cum arată chipul cu codul de zbor: gri fără date (n-avem estimare), verde la timp sau mai devreme,
  * roșu la întârziere de cel puțin 10 minute, anulat sau deviat. `delta` e „+20” sau „−5”, doar când diferă de 0.
  */
 export function stareChipZbor(i: InfoZbor | undefined): { clasa: 'gri' | 'verde' | 'rosu'; delta?: string; titlu: string } {
   if (!i) return { clasa: 'gri', titlu: 'Fără date despre zbor' };
   if (i.status === 'anulat' || i.status === 'deviat' || i.status === 'incident') return { clasa: 'rosu', delta: i.status === 'anulat' ? 'anulat' : i.status === 'deviat' ? 'deviat' : undefined, titlu: `Zbor ${i.status} · ${i.sursa}` };
-  if (!i.plecat || !i.estimat || i.intarziere == null) return { clasa: 'gri', titlu: i.plecat ? 'Fără estimare încă' : 'Încă nu a plecat, fără estimare' };
+  if (!i.estimat || i.intarziere == null) return { clasa: 'gri', titlu: i.plecat ? 'Fără estimare încă' : 'Încă nu a plecat, fără estimare' };
   const ora = i.estimat.slice(11, 16);
   const delta = i.intarziere === 0 ? undefined : i.intarziere > 0 ? `+${i.intarziere}` : `−${-i.intarziere}`;
-  const verb = i.status === 'aterizat' ? 'Aterizat' : 'Aterizează';
+  const verb = i.status === 'aterizat' ? 'Aterizat' : i.plecat ? 'Aterizează' : 'Estimare înainte de decolare:';
   return { clasa: i.intarziere >= PRAG_INTARZIERE_MIN ? 'rosu' : 'verde', delta, titlu: `${verb} ${ora}${delta ? ` (${delta} min)` : ''} · ${i.sursa}` };
 }
 

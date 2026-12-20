@@ -46,6 +46,9 @@ function deschisImplicit(cursaId: string, sens: 'dus' | 'retur', arePrimul: bool
 function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: boolean; titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare>; numere?: Map<string, number> }) {
   useRezervariNoi(); // reîmprospătează când scriptul aduce o estimare nouă de zbor
   const [deschis, setDeschis] = useState(() => deschisImplicit(props.cursaId, props.sens, props.arePrimul));
+  // Cardurile la care s-a atins ora ca să se vadă ora din rezervare, nu cea estimată.
+  const [oraProgramata, setOraProgramata] = useState<Set<string>>(new Set());
+  const comutaOra = (id: string) => setOraProgramata((v) => { const n = new Set(v); if (!n.delete(id)) n.add(id); return n; });
   const comuta = () => {
     setDeschis(!deschis);
     try {
@@ -82,7 +85,28 @@ function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: bo
           <button class="rez-top" onClick={() => go(`/rezervare/${r.id}`)}>
             <span class="rez-head">
               <span class="sens-semn" role="img" aria-label={props.sens === 'dus' ? 'Dus' : 'Retur'}>{SEMN[props.sens]}</span>
-              {r.ora && <span class="ora">{r.ora}</span>}
+              {r.ora && (() => {
+                // La retur, ora de pe card e ora estimată a aterizării (verde la timp, roșie la întârziere); atinsă, arată ora din rezervare.
+                const info = infoZborRezervare(r);
+                const stare = stareChipZbor(info);
+                const estimata = info?.estimat?.slice(11, 16);
+                if (stare.clasa === 'gri' || !estimata || estimata === r.ora) {
+                  return <span class={`ora${stare.clasa !== 'gri' ? ` ora-${stare.clasa}` : ''}`}>{r.ora}</span>;
+                }
+                const programata = oraProgramata.has(r.id);
+                return (
+                  <span
+                    class={`ora ora-atingere${programata ? '' : ` ora-${stare.clasa}`}`}
+                    role="button"
+                    tabIndex={0}
+                    title={programata ? `Ora din rezervare (estimare ${estimata}). Atinge ca să revii la estimare.` : `Estimare ${estimata}, în rezervare ${r.ora}. Atinge ca să vezi ora din rezervare.`}
+                    onClick={(e) => { e.stopPropagation(); comutaOra(r.id); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); comutaOra(r.id); } }}
+                  >
+                    {programata ? r.ora : estimata}
+                  </span>
+                );
+              })()}
               <strong class="rez-nume">{r.nume || '(fără nume)'}</strong>
               <span class="chip">👥 {r.pasageri}</span>
             </span>

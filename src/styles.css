@@ -350,6 +350,9 @@ button.link {
 .drum { display: flex; align-items: center; gap: 8px; padding: 6px 12px; color: var(--muted); font-size: .85rem; }
 .drum input { width: 74px; min-height: 36px; padding: 4px 8px; }
 .oprire { background: var(--surface); margin-bottom: 0; }
+.ora.ora-verde { background: var(--ok-soft); color: var(--ok); }
+.ora.ora-rosu { background: var(--danger-soft); color: var(--danger); }
+.ora.ora-atingere { cursor: pointer; }
 .ora-oprire { font-size: 1.25rem; }
 .chip.aprox, .aviz { background: var(--warn-soft); color: var(--warn); }
 .chip.aprox { align-self: flex-start; }

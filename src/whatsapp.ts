@@ -109,9 +109,12 @@ export async function zboruriDeUrmarit(rezervari: Rezervare[], curse: Cursa[], a
     const data = zi.get(r.cursaId);
     if (r.directie !== 'retur' || !data || data < de || data > pana) continue;
     if (!r.zbor) {
+      // Ce a trecut deja (rezervările de ieri, zboruri aterizate de peste 6 ore) nu se mai caută și nu apare în jurnal.
+      const aterizareMs = r.ora ? msDinLocal(data, r.ora) : undefined;
+      if (aterizareMs != null ? aterizareMs < acum - 6 * 3600_000 : data < azi) continue;
       if (!r.ora) necautate.push({ motiv: 'fără oră' });
       else if (!r.orasZbor) necautate.push({ motiv: 'fără oraș' });
-      else faraCod.push({ rid: r.id, aterizareMs: msDinLocal(data, r.ora), oras: r.orasZbor });
+      else faraCod.push({ rid: r.id, aterizareMs: aterizareMs!, oras: r.orasZbor });
       continue;
     }
     if (!r.ora) continue;

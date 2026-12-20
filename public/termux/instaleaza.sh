@@ -384,10 +384,10 @@ export function normalizeazaAerodatabox(json, zbor, data, acum) {
 }
 
 /**
- * Dintr-o tablă de sosiri, zborurile care vin de la unul din aeroporturile cerute și aterizează (ora programată sau cea revizuită, la întârzieri) la cel mult `toleranta` minute de ora cerută.
+ * Dintr-o tablă de sosiri, zborurile care vin de la unul din aeroporturile cerute și aterizează (ora programată sau cea revizuită, la întârzieri) la cel mult `toleranta` minute (implicit 30) de ora cerută. Se completează doar dacă iese un singur zbor.
  * Întoarce numerele de zbor (fără spații), cel mai apropiat de oră primul.
  */
-export function candidatiDinTabla(json, { aeroporturi, aterizareMs }, toleranta = 15) {
+export function candidatiDinTabla(json, { aeroporturi, aterizareMs }, toleranta = TOLERANTA_CAUTARE_MIN) {
   const gasite = [];
   for (const f of json?.arrivals ?? []) {
     const plecare = f?.departure?.airport?.iata;
@@ -403,6 +403,8 @@ export function candidatiDinTabla(json, { aeroporturi, aterizareMs }, toleranta 
   return unice;
 }
 
+/** Cât poate diferi ora din rezervare de ora zborului: dispecerii o rotunjesc sau o iau dintr-o versiune mai veche a orarului. */
+export const TOLERANTA_CAUTARE_MIN = 30;
 const CAUTARE_INCEPE_ORE = 8; // nu căutăm cu o zi înainte, ci cu câteva ore înainte de aterizare
 const CAUTARE_REINCERCARE_ORE = 2;
 const CAUTARE_INCERCARI = 6;

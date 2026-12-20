@@ -91,6 +91,19 @@ describe('rezervări de retur fără cod de zbor', () => {
     expect(zboruri.map((z) => z.zbor)).toEqual(['FR1']);
   });
 
+  it('rezervările de ieri sau deja aterizate nu se caută și nu apar ca „necăutate”', async () => {
+    const acum = Date.parse('2026-12-20T20:00:00Z'); // 21:00 la Budapesta
+    const c = [{ id: 'ieri', data: '2026-12-19' }, { id: 'azi', data: '2026-12-20' }] as never[];
+    const rr = (id: string, cursaId: string, extra: object) => ({ id, cursaId, directie: 'retur', ora: '14:00', orasZbor: 'Basel', ...extra }) as never;
+    const { cautari, necautate } = await zboruriDeUrmarit(
+      [rr('1', 'ieri', {}), rr('2', 'ieri', { orasZbor: 'xyzabc' }), rr('3', 'ieri', { ora: undefined }), rr('4', 'azi', {}), rr('5', 'azi', { ora: '23:00' }), rr('6', 'azi', { ora: '23:30', orasZbor: 'xyzabc' })],
+      c,
+      acum,
+    );
+    expect(cautari.map((x) => x.rid)).toEqual(['5']);
+    expect(necautate).toEqual([{ motiv: 'oraș necunoscut', oras: 'xyzabc' }]);
+  });
+
   it('un oraș cu mai multe aeroporturi le dă pe toate; un cod IATA doar pe el', async () => {
     const l = await aeroporturi();
     const londra = gasesteAeroporturi(l, 'London').map((a) => a.iata);

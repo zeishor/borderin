@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { esteDeja, zilaListei } from './whatsapp';
+import { aeroporturi, gasesteAeroporturi } from './aeroporturi';
+import { esteDeja, msDinLocal, stareChipZbor, zboruriDeUrmarit, zilaListei } from './whatsapp';
 
 describe('ziua listei', () => {
   it('lista trimisă azi (ora României) e pentru mâine', () => {
@@ -32,5 +33,68 @@ describe('esteDeja', () => {
   });
   it('ignoră rezervările din zile trecute', () => {
     expect(esteDeja(linie.replace('2099-05-01', '2020-05-01'), [], [])).toBe(true);
+  });
+});
+
+describe('zboruri de urmărit', () => {
+  it('ora locală a Budapestei devine UTC, iarna și vara', () => {
+    expect(new Date(msDinLocal('2026-12-20', '07:25')).toISOString()).toBe('2026-12-20T06:25:00.000Z');
+    expect(new Date(msDinLocal('2026-07-20', '07:25')).toISOString()).toBe('2026-07-20T05:25:00.000Z');
+  });
+
+  it('ia doar returul din jurul zilei de azi, o dată pe zbor, cu durata din aeroporturi', async () => {
+    const acum = Date.parse('2026-12-20T10:00:00Z');
+    const curse = [
+      { id: 'c1', data: '2026-12-20' },
+      { id: 'c2', data: '2026-12-10' },
+    ] as never[];
+    const r = (id: string, cursaId: string, extra: object) => ({ id, cursaId, directie: 'retur', ora: '14:00', zbor: 'fr 3826', orasZbor: 'Cagliari', ...extra }) as never;
+    const { zboruri: lista } = await zboruriDeUrmarit(
+      [r('1', 'c1', {}), r('2', 'c1', {}), r('3', 'c1', { directie: 'dus' }), r('4', 'c2', {}), r('5', 'c1', { zbor: undefined }), r('6', 'c1', { zbor: 'prost', ora: undefined })],
+      curse,
+      acum,
+    );
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ zbor: 'FR3826', data: '2026-12-20', sosire: 'BUD', aterizareMs: Date.parse('2026-12-20T13:00:00Z') });
+    expect(lista[0].durataMin).toBeGreaterThanOrEqual(120);
+    expect(lista[0].durataMin).toBeLessThanOrEqual(165);
+  });
+
+  it('culoarea și minutele chipului', () => {
+    const baza = { id: 'x', plecat: true, sursa: 'Test' } as const;
+    const stare = (extra: object) => stareChipZbor({ ...baza, status: 'in-zbor', ...extra } as never);
+    expect(stare({ estimat: '2026-12-20T07:45', intarziere: 20 })).toMatchObject({ clasa: 'rosu', delta: '+20' });
+    expect(stare({ estimat: '2026-12-20T07:34', intarziere: 9 })).toMatchObject({ clasa: 'verde', delta: '+9' });
+    expect(stare({ estimat: '2026-12-20T07:20', intarziere: -5 })).toMatchObject({ clasa: 'verde', delta: '−5' });
+    expect(stare({ estimat: '2026-12-20T07:25', intarziere: 0 })).toEqual(expect.objectContaining({ clasa: 'verde', delta: undefined }));
+    expect(stare({ status: 'aterizat', estimat: '2026-12-20T07:22', intarziere: -3 }).titlu).toContain('Aterizat 07:22');
+    expect(stare({ plecat: false, estimat: '2026-12-20T07:25', intarziere: 0 }).clasa).toBe('gri');
+    expect(stare({ estimat: undefined, intarziere: undefined }).clasa).toBe('gri');
+    expect(stare({ status: 'anulat' })).toMatchObject({ clasa: 'rosu', delta: 'anulat' });
+    expect(stareChipZbor(undefined).clasa).toBe('gri');
+  });
+});
+
+describe('rezervări de retur fără cod de zbor', () => {
+  const acum = Date.parse('2026-12-20T10:00:00Z');
+  const curse = [{ id: 'c1', data: '2026-12-20' }] as never[];
+  const r = (id: string, extra: object) => ({ id, cursaId: 'c1', directie: 'retur', ora: '14:00', ...extra }) as never;
+
+  it('trimite scriptului aeroporturile orașului și ora aterizării, doar pentru returul fără cod', async () => {
+    const { zboruri, cautari } = await zboruriDeUrmarit(
+      [r('1', { orasZbor: 'Bristol' }), r('2', { orasZbor: 'Cagliari', zbor: 'FR 1' }), r('3', { orasZbor: 'Bristol', directie: 'dus' }), r('4', {}), r('5', { orasZbor: 'Bristol', ora: undefined }), r('6', { orasZbor: 'xyzabc' })],
+      curse,
+      acum,
+    );
+    expect(cautari).toEqual([{ rid: '1', aterizareMs: Date.parse('2026-12-20T13:00:00Z'), aeroporturi: ['BRS'] }]);
+    expect(zboruri.map((z) => z.zbor)).toEqual(['FR1']);
+  });
+
+  it('un oraș cu mai multe aeroporturi le dă pe toate; un cod IATA doar pe el', async () => {
+    const l = await aeroporturi();
+    const londra = gasesteAeroporturi(l, 'London').map((a) => a.iata);
+    expect(londra).toEqual(expect.arrayContaining(['LHR', 'LGW']));
+    expect(gasesteAeroporturi(l, 'STN').map((a) => a.iata)).toEqual(['STN']);
+    expect(gasesteAeroporturi(l, 'xyzabc')).toEqual([]);
   });
 });

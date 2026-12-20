@@ -18,6 +18,7 @@ import { stari } from '../stare';
 import { aplicaPeCursa, rezervareDinExtras } from '../importa';
 import { Field, Screen } from '../ui';
 import { linkZbor } from '../zbor';
+import { infoZborRezervare, stareChipZbor, useRezervariNoi } from '../whatsapp';
 import { NavButoane } from '../navbuton';
 import { traseu } from '../traseu';
 import { useCerePret } from '../cerepret';
@@ -43,6 +44,7 @@ function deschisImplicit(cursaId: string, sens: 'dus' | 'retur', arePrimul: bool
 }
 
 function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: boolean; titlu: string; lista: Rezervare[]; doarNecontactati?: boolean; carduri?: Map<string, CardPreluare>; numere?: Map<string, number> }) {
+  useRezervariNoi(); // reîmprospătează când scriptul aduce o estimare nouă de zbor
   const [deschis, setDeschis] = useState(() => deschisImplicit(props.cursaId, props.sens, props.arePrimul));
   const comuta = () => {
     setDeschis(!deschis);
@@ -86,7 +88,15 @@ function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: bo
             </span>
             {(r.zbor || r.orasZbor || r.eticheta) && (
               <span class="chips">
-                {r.zbor && <span class="chip zbor">✈ {r.zbor}</span>}
+                {r.zbor && (() => {
+                  const { clasa, delta, titlu } = stareChipZbor(infoZborRezervare(r));
+                  return (
+                    <span class={`chip zbor zbor-${clasa}`} title={r.zborDedus ? `${titlu} · cod găsit automat după oraș și oră` : titlu}>
+                      ✈ {r.zbor}
+                      {delta && <span class="zbor-delta">{delta}</span>}
+                    </span>
+                  );
+                })()}
                 {r.orasZbor && <span class="chip">{r.directie === 'dus' ? `spre ${r.orasZbor}` : r.orasZbor}</span>}
                 {r.eticheta && <span class="chip">{r.eticheta}</span>}
               </span>

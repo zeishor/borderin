@@ -1,7 +1,8 @@
 import { adaugaZile } from './desemnari';
 import { parseMesaje } from './parser';
+import { aeroporturi, distantaKm, DURATA_IMPLICITA_MIN, durataZborMin, gasesteAeroport, gasesteAeroporturi } from './aeroporturi';
 import type { Cursa, Rezervare } from './types';
-import { getState, saveDesemnare } from './store';
+import { getState, saveDesemnare, saveRezervare } from './store';
 import { useEffect, useState } from 'preact/hooks';
 
 /** Un mesaj al dispecerului adus de scriptul care citește WhatsApp. */
@@ -45,6 +46,138 @@ export function esteDeja(text: string, rezervari: Rezervare[], curse: Cursa[]): 
         (e.data && data.get(r.cursaId) === e.data && r.telefoane.some((t) => tel.includes(cifre(t.numar)))),
     );
   });
+}
+
+/** Ce știe scriptul despre un zbor de retur (vezi tools/whatsapp-citire/zboruri.mjs). Orele sunt cele locale ale aeroportului. */
+export interface InfoZbor {
+  id: string;
+  /** Când a verificat scriptul (ms). */
+  la?: number;
+  status: 'programat' | 'in-zbor' | 'aterizat' | 'anulat' | 'deviat' | 'incident' | 'necunoscut';
+  plecat: boolean;
+  /** YYYY-MM-DDTHH:MM */
+  programat?: string;
+  estimat?: string;
+  /** Minute; pozitiv = întârziere. */
+  intarziere?: number;
+  sursa: string;
+}
+
+let infoZboruri = new Map<string, InfoZbor>();
+
+/** Offsetul (ms) al fusului `zona` față de UTC la momentul `ms`. */
+function offsetFus(ms: number, zona: string): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: zona, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(new Date(ms))
+      .map((x) => [x.type, x.value]),
+  );
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+
+/** „2026-12-20” + „07:25” în ora aeroportului → ms UTC. */
+export function msDinLocal(data: string, ora: string, zona = 'Europe/Budapest'): number {
+  const [a, l, z] = data.split('-').map(Number);
+  const [h, m] = ora.split(':').map(Number);
+  const presupus = Date.UTC(a, l - 1, z, h, m);
+  const o1 = offsetFus(presupus, zona);
+  return presupus - offsetFus(presupus - o1, zona);
+}
+
+const codZbor = (z: string) => z.replace(/\s+/g, '').toUpperCase();
+export const cheieZbor = (zbor: string, data: string) => `${codZbor(zbor)}|${data}`;
+
+/** Rezervare de retur fără cod de zbor: scriptul îl caută în tabla de sosiri după aeroportul de plecare și ora aterizării. */
+export interface CautareCod {
+  rid: string;
+  aterizareMs: number;
+  aeroporturi: string[];
+}
+
+/** Zborurile de retur din jurul zilei de azi (ieri până poimâine) de dat scriptului, plus rezervările cărora le lipsește codul. */
+export async function zboruriDeUrmarit(rezervari: Rezervare[], curse: Cursa[], acum = Date.now()) {
+  const azi = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(new Date(acum));
+  const de = adaugaZile(azi, -1);
+  const pana = adaugaZile(azi, 2);
+  const zi = new Map(curse.map((c) => [c.id, c.data]));
+  const lista: { zbor: string; data: string; aterizareMs: number; durataMin: number; sosire: string; oras?: string }[] = [];
+  const faraCod: { rid: string; aterizareMs: number; oras: string }[] = [];
+  const vazute = new Set<string>();
+  for (const r of rezervari) {
+    const data = zi.get(r.cursaId);
+    if (r.directie !== 'retur' || !r.ora || !data || data < de || data > pana) continue;
+    if (!r.zbor) {
+      if (r.orasZbor) faraCod.push({ rid: r.id, aterizareMs: msDinLocal(data, r.ora), oras: r.orasZbor });
+      continue;
+    }
+    const zbor = codZbor(r.zbor);
+    if (!/^[A-Z0-9]{2}\d{1,4}$/.test(zbor) || vazute.has(`${zbor}|${data}`)) continue;
+    vazute.add(`${zbor}|${data}`);
+    lista.push({ zbor, data, aterizareMs: msDinLocal(data, r.ora), durataMin: DURATA_IMPLICITA_MIN, sosire: 'BUD', oras: r.orasZbor });
+  }
+  const cautari: CautareCod[] = [];
+  if (lista.some((z) => z.oras) || faraCod.length) {
+    const toate = await aeroporturi();
+    const bud = gasesteAeroport(toate, 'BUD');
+    for (const z of lista) {
+      const origine = gasesteAeroport(toate, z.oras);
+      if (bud && origine) z.durataMin = durataZborMin(distantaKm(origine, bud));
+    }
+    for (const c of faraCod) {
+      const aeroporturiOras = gasesteAeroporturi(toate, c.oras).map((a) => a.iata);
+      if (aeroporturiOras.length) cautari.push({ rid: c.rid, aterizareMs: c.aterizareMs, aeroporturi: aeroporturiOras });
+    }
+  }
+  return { zboruri: lista.map(({ oras: _oras, ...z }) => z), cautari };
+}
+
+/** Aplicația nu face cereri către API-ul de zboruri: dă scriptului lista și citește ce a aflat el. */
+async function sincronizeazaZboruri(baza: string, token: string): Promise<void> {
+  const { rezervari, curse } = getState();
+  const { zboruri, cautari } = await zboruriDeUrmarit(rezervari, curse);
+  const r = await fetch(`${baza}/zboruri`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ zboruri, cautari }),
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!r.ok) return;
+  const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: { rid: string; zbor: string }[] };
+  infoZboruri = new Map(raspuns.zboruri.map((z) => [z.id, z]));
+  await completeazaCoduri(raspuns.deduse ?? []);
+}
+
+/** Completează codul de zbor găsit de script, doar la rezervările care încă nu au unul (niciodată peste ce ai scris tu). */
+export async function completeazaCoduri(deduse: { rid: string; zbor: string }[]): Promise<void> {
+  for (const d of deduse) {
+    const r = getState().rezervari.find((x) => x.id === d.rid);
+    if (!r || r.zbor || !/^[A-Z0-9]{2}\d{1,4}$/.test(d.zbor)) continue;
+    await saveRezervare({ ...r, zbor: d.zbor, zborDedus: true });
+  }
+}
+
+/** Informația despre zborul unei rezervări de retur, dacă scriptul a verificat-o. */
+export function infoZborRezervare(r: Rezervare): InfoZbor | undefined {
+  if (r.directie !== 'retur' || !r.zbor) return undefined;
+  const data = getState().curse.find((c) => c.id === r.cursaId)?.data;
+  return data ? infoZboruri.get(cheieZbor(r.zbor, data)) : undefined;
+}
+
+/** Cât de multă întârziere (minute) trece de „la timp”: sub prag chipul rămâne verde. */
+export const PRAG_INTARZIERE_MIN = 10;
+
+/**
+ * Cum arată chipul cu codul de zbor: gri fără date (nu a plecat sau n-avem estimare), verde la timp sau mai devreme,
+ * roșu la întârziere de cel puțin 10 minute, anulat sau deviat. `delta` e „+20” sau „−5”, doar când diferă de 0.
+ */
+export function stareChipZbor(i: InfoZbor | undefined): { clasa: 'gri' | 'verde' | 'rosu'; delta?: string; titlu: string } {
+  if (!i) return { clasa: 'gri', titlu: 'Fără date despre zbor' };
+  if (i.status === 'anulat' || i.status === 'deviat' || i.status === 'incident') return { clasa: 'rosu', delta: i.status === 'anulat' ? 'anulat' : i.status === 'deviat' ? 'deviat' : undefined, titlu: `Zbor ${i.status} · ${i.sursa}` };
+  if (!i.plecat || !i.estimat || i.intarziere == null) return { clasa: 'gri', titlu: i.plecat ? 'Fără estimare încă' : 'Încă nu a plecat, fără estimare' };
+  const ora = i.estimat.slice(11, 16);
+  const delta = i.intarziere === 0 ? undefined : i.intarziere > 0 ? `+${i.intarziere}` : `−${-i.intarziere}`;
+  const verb = i.status === 'aterizat' ? 'Aterizat' : 'Aterizează';
+  return { clasa: i.intarziere >= PRAG_INTARZIERE_MIN ? 'rosu' : 'verde', delta, titlu: `${verb} ${ora}${delta ? ` (${delta} min)` : ''} · ${i.sursa}` };
 }
 
 /** Lista zilnică se scrie în ziua dinainte: ziua ei = data mesajului (ora României) + 1. */
@@ -114,6 +247,11 @@ export async function sincronizeaza(): Promise<StareSincronizare | undefined> {
         if (i >= 0) noi[i] = m;
         else noi.push(m);
       }
+    }
+    try {
+      await sincronizeazaZboruri((waUrl || URL_IMPLICIT).replace(/\/$/, ''), waToken);
+    } catch {
+      /* scriptul vechi nu are încă /zboruri: restul merge */
     }
     scrie(K_NOI, noi);
     scrie(K_DUPA, max);

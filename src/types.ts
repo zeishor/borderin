@@ -73,6 +73,8 @@ export interface Rezervare {
   ora?: string;
   /** Codul zborului (ex. FR5249, W6 2289), pentru urmărirea întârzierilor. */
   zbor?: string;
+  /** Codul a fost găsit automat în tabla de sosiri (după oraș și oră), nu scris de tine. */
+  zborDedus?: boolean;
   /** Orașul/aeroportul zborului, cum scrie în mesaj (ex. Cagliari, STR, BRISTOL). La dus e destinația zborului. */
   orasZbor?: string;
   preluare?: string;

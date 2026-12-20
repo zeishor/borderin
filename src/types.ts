@@ -232,6 +232,9 @@ export interface Setari {
   /** Adresa scriptului care citește WhatsApp (implicit http://127.0.0.1:8787) și tokenul lui. Tokenul nu intră în backup. */
   waUrl?: string;
   waToken?: string;
+  /** Cheile pentru urmărirea zborurilor (AeroDataBox prin RapidAPI, AviationStack): aplicația le dă scriptului de pe telefon. Nu intră în backup. */
+  aerodataboxCheie?: string;
+  aviationstackCheie?: string;
   /** Cheia TomTom (gratuită): adrese mai bune și durate cu trafic. Dacă există, are prioritate față de openrouteservice. */
   tomtomCheie: string;
   /** Pozițiile alese de șofer pentru adrese greu de găsit, după adresa normalizată: se refolosesc la orice cursă. */

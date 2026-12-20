@@ -159,6 +159,34 @@ export function Automatizari({ onClose }: { onClose: () => void }) {
         </p>
       </Acordeon>
 
+      <Acordeon cheie="auto-chei" nivel={2} titlu="Pasul 4 · Chei pentru zboruri" deschisImplicit={false}>
+        <p class="muted">
+          Pentru întârzierile de zbor, scriptul de pe telefon întreabă AeroDataBox (principal) și AviationStack (rezervă). Lipește aici cheile: aplicația le dă
+          scriptului de pe acest telefon, la fiecare sincronizare. Nu intră în backup și nu pleacă nicăieri altundeva.
+        </p>
+        <Field label="Cheia AeroDataBox (RapidAPI)">
+          <input
+            type="password"
+            autocomplete="off"
+            value={setari.aerodataboxCheie ?? ''}
+            onChange={(e) => saveSetari({ ...setari, aerodataboxCheie: e.currentTarget.value.trim() })}
+          />
+        </Field>
+        <Field label="Cheia AviationStack (rezervă)">
+          <input
+            type="password"
+            autocomplete="off"
+            value={setari.aviationstackCheie ?? ''}
+            onChange={(e) => saveSetari({ ...setari, aviationstackCheie: e.currentTarget.value.trim() })}
+          />
+        </Field>
+        <p class="muted">
+          AeroDataBox: pe rapidapi.com, abonează-te la planul gratuit (Basic, 400 de unități pe lună), apoi copiezi „X-RapidAPI-Key". AviationStack: cheia din
+          contul de pe aviationstack.com (100 de cereri pe lună). Dacă ștergi o cheie de aici, scriptul o păstrează până o schimbi în{' '}
+          <code>~/borderin-wa/mesaje/chei-zboruri.json</code>.
+        </p>
+      </Acordeon>
+
       <Acordeon cheie="auto-4" nivel={2} titlu="Varianta pe laptop" deschisImplicit={false}>
         <p class="muted">
           Pentru încercări. În folderul proiectului, în <code>tools/whatsapp-citire</code>:

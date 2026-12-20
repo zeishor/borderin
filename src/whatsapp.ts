@@ -135,10 +135,13 @@ export async function zboruriDeUrmarit(rezervari: Rezervare[], curse: Cursa[], a
 async function sincronizeazaZboruri(baza: string, token: string): Promise<void> {
   const { rezervari, curse } = getState();
   const { zboruri, cautari } = await zboruriDeUrmarit(rezervari, curse);
+  const { aerodataboxCheie, aviationstackCheie } = getState().setari;
+  // Cheile pleacă doar spre scriptul de pe acest telefon (127.0.0.1) și doar cele completate.
+  const chei = { ...(aerodataboxCheie ? { aerodatabox: aerodataboxCheie } : {}), ...(aviationstackCheie ? { aviationstack: aviationstackCheie } : {}) };
   const r = await fetch(`${baza}/zboruri`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ zboruri, cautari }),
+    body: JSON.stringify({ zboruri, cautari, chei }),
     signal: AbortSignal.timeout(4000),
   });
   if (!r.ok) return;

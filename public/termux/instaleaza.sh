@@ -184,7 +184,7 @@ function pornesteServer() {
     if (url.pathname === '/zboruri') {
       if (req.method === 'POST') {
         citesteCorp(req)
-          .then((t) => (({ zboruri, cautari }) => (urmaritor.seteaza(zboruri ?? []), urmaritor.seteazaCautari(cautari ?? [])))(JSON.parse(t)))
+          .then((t) => (({ zboruri, cautari, chei }) => (urmaritor.seteazaChei(chei), urmaritor.seteaza(zboruri ?? []), urmaritor.seteazaCautari(cautari ?? [])))(JSON.parse(t)))
           .then(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ zboruri: urmaritor.rezultate(), deduse: urmaritor.deduse() })))
           .catch(() => res.writeHead(400).end('corp'));
         return;
@@ -547,6 +547,20 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
   /** Doar potrivirile fără dubii (un singur zbor) se întorc aplicației; la mai multe candidați nu completăm nimic. */
   const deduse = () => cautari.filter((c) => c.gasit).map((c) => ({ rid: c.rid, ...c.gasit }));
 
+  /** Cheile vin de la aplicație (introduse în Setări). Se păstrează în chei-zboruri.json, doar pentru tine; cele goale nu schimbă nimic. */
+  function seteazaChei(chei) {
+    const actuale = citesteJson(fChei, {});
+    let schimbat = false;
+    for (const nume of ['aerodatabox', 'aviationstack']) {
+      const v = chei?.[nume];
+      if (typeof v === 'string' && /^[\x21-\x7e]{8,200}$/.test(v) && actuale[nume] !== v) {
+        actuale[nume] = v;
+        schimbat = true;
+      }
+    }
+    if (schimbat) writeFileSync(fChei, JSON.stringify(actuale), { mode: 0o600 });
+  }
+
   const rezultate = () => zboruri.filter((z) => z.rezultat).map((z) => ({ id: z.id, la: z.verificatLa, ...z.rezultat }));
 
   /** O cerere de tablă pe aeroport acoperă toate zborurile scadente de acolo (cel mult 12 ore). Întoarce rezultatele găsite, pe id. */
@@ -663,7 +677,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
     setInterval(() => verifica().catch((e) => log('Zboruri:', e.message)), MINUT);
   }
 
-  return { seteaza, seteazaCautari, deduse, rezultate, verifica, porneste };
+  return { seteaza, seteazaCautari, seteazaChei, deduse, rezultate, verifica, porneste };
 }
 BORDERIN_ZB_SFARSIT
 

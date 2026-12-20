@@ -81,12 +81,13 @@ describe('rezervări de retur fără cod de zbor', () => {
   const r = (id: string, extra: object) => ({ id, cursaId: 'c1', directie: 'retur', ora: '14:00', ...extra }) as never;
 
   it('trimite scriptului aeroporturile orașului și ora aterizării, doar pentru returul fără cod', async () => {
-    const { zboruri, cautari } = await zboruriDeUrmarit(
+    const { zboruri, cautari, necautate } = await zboruriDeUrmarit(
       [r('1', { orasZbor: 'Bristol' }), r('2', { orasZbor: 'Cagliari', zbor: 'FR 1' }), r('3', { orasZbor: 'Bristol', directie: 'dus' }), r('4', {}), r('5', { orasZbor: 'Bristol', ora: undefined }), r('6', { orasZbor: 'xyzabc' })],
       curse,
       acum,
     );
     expect(cautari).toEqual([{ rid: '1', aterizareMs: Date.parse('2026-12-20T13:00:00Z'), aeroporturi: ['BRS'] }]);
+    expect(necautate).toEqual([{ motiv: 'fără oraș' }, { motiv: 'fără oră' }, { motiv: 'oraș necunoscut', oras: 'xyzabc' }]);
     expect(zboruri.map((z) => z.zbor)).toEqual(['FR1']);
   });
 

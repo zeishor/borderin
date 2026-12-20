@@ -102,14 +102,19 @@ export async function zboruriDeUrmarit(rezervari: Rezervare[], curse: Cursa[], a
   const zi = new Map(curse.map((c) => [c.id, c.data]));
   const lista: { zbor: string; data: string; aterizareMs: number; durataMin: number; sosire: string; oras?: string }[] = [];
   const faraCod: { rid: string; aterizareMs: number; oras: string }[] = [];
+  /** Returul fără cod pe care nu-l putem căuta, cu motivul (doar pentru jurnalul scriptului). */
+  const necautate: { motiv: string; oras?: string }[] = [];
   const vazute = new Set<string>();
   for (const r of rezervari) {
     const data = zi.get(r.cursaId);
-    if (r.directie !== 'retur' || !r.ora || !data || data < de || data > pana) continue;
+    if (r.directie !== 'retur' || !data || data < de || data > pana) continue;
     if (!r.zbor) {
-      if (r.orasZbor) faraCod.push({ rid: r.id, aterizareMs: msDinLocal(data, r.ora), oras: r.orasZbor });
+      if (!r.ora) necautate.push({ motiv: 'fără oră' });
+      else if (!r.orasZbor) necautate.push({ motiv: 'fără oraș' });
+      else faraCod.push({ rid: r.id, aterizareMs: msDinLocal(data, r.ora), oras: r.orasZbor });
       continue;
     }
+    if (!r.ora) continue;
     const zbor = codZbor(r.zbor);
     if (!/^[A-Z0-9]{2}\d{1,4}$/.test(zbor) || vazute.has(`${zbor}|${data}`)) continue;
     vazute.add(`${zbor}|${data}`);
@@ -126,22 +131,23 @@ export async function zboruriDeUrmarit(rezervari: Rezervare[], curse: Cursa[], a
     for (const c of faraCod) {
       const aeroporturiOras = gasesteAeroporturi(toate, c.oras).map((a) => a.iata);
       if (aeroporturiOras.length) cautari.push({ rid: c.rid, aterizareMs: c.aterizareMs, aeroporturi: aeroporturiOras });
+      else necautate.push({ motiv: 'oraș necunoscut', oras: c.oras });
     }
   }
-  return { zboruri: lista.map(({ oras: _oras, ...z }) => z), cautari };
+  return { zboruri: lista.map(({ oras: _oras, ...z }) => z), cautari, necautate };
 }
 
 /** Aplicația nu face cereri către API-ul de zboruri: dă scriptului lista și citește ce a aflat el. */
 async function sincronizeazaZboruri(baza: string, token: string): Promise<void> {
   const { rezervari, curse } = getState();
-  const { zboruri, cautari } = await zboruriDeUrmarit(rezervari, curse);
+  const { zboruri, cautari, necautate } = await zboruriDeUrmarit(rezervari, curse);
   const { aerodataboxCheie, aviationstackCheie } = getState().setari;
   // Cheile pleacă doar spre scriptul de pe acest telefon (127.0.0.1) și doar cele completate.
   const chei = { ...(aerodataboxCheie ? { aerodatabox: aerodataboxCheie } : {}), ...(aviationstackCheie ? { aviationstack: aviationstackCheie } : {}) };
   const r = await fetch(`${baza}/zboruri`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ zboruri, cautari, chei }),
+    body: JSON.stringify({ zboruri, cautari, chei, necautate }),
     signal: AbortSignal.timeout(4000),
   });
   if (!r.ok) return;

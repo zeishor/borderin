@@ -405,6 +405,8 @@ export function candidatiDinTabla(json, { aeroporturi, aterizareMs }, toleranta 
 
 /** Cât poate diferi ora din rezervare de ora zborului: dispecerii o rotunjesc sau o iau dintr-o versiune mai veche a orarului. */
 export const TOLERANTA_CAUTARE_MIN = 30;
+/** Se schimbă când se schimbă regulile căutării: intrările făcute cu reguli vechi se caută din nou. */
+const VERSIUNE_CAUTARE = 3;
 const CAUTARE_INCEPE_ORE = 8; // nu căutăm cu o zi înainte, ci cu câteva ore înainte de aterizare
 const CAUTARE_REINCERCARE_ORE = 2;
 const CAUTARE_INCERCARI = 6;
@@ -578,8 +580,10 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
       if (typeof c?.rid !== 'string' || c.rid.length > 64 || !aeroporturi.length || !Number.isFinite(c?.aterizareMs)) continue;
       if (c.aterizareMs < t - 6 * 3600_000 || c.aterizareMs > t + 48 * 3600_000) continue;
       const vechi = cautari.find((x) => x.rid === c.rid && x.aterizareMs === c.aterizareMs);
-      // Intrările create de o versiune mai veche (fără motivul nepotrivirii) se caută din nou, ca să apară explicația în jurnal.
-      noi.push(vechi ? (vechi.gasit || vechi.motiv ? { ...vechi, aeroporturi } : { ...vechi, aeroporturi, incercari: 0, urmator: c.aterizareMs - CAUTARE_INCEPE_ORE * 3600_000 }) : { rid: c.rid, aterizareMs: c.aterizareMs, aeroporturi, urmator: c.aterizareMs - CAUTARE_INCEPE_ORE * 3600_000, incercari: 0 });
+      const repornit = () => ({ rid: c.rid, aterizareMs: c.aterizareMs, aeroporturi, urmator: c.aterizareMs - CAUTARE_INCEPE_ORE * 3600_000, incercari: 0, v: VERSIUNE_CAUTARE });
+      // O căutare făcută cu alte aeroporturi sau cu reguli mai vechi nu mai spune nimic: se ia de la capăt, ca să apară rezultatul corect.
+      const asemanatoare = vechi && vechi.v === VERSIUNE_CAUTARE && (vechi.aeroporturi ?? []).join() === aeroporturi.join();
+      noi.push(asemanatoare ? { ...vechi, aeroporturi } : repornit());
     }
     cautari = noi.slice(0, 60);
     salveazaCautari();

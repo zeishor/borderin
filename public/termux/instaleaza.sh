@@ -576,7 +576,8 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
       if (typeof c?.rid !== 'string' || c.rid.length > 64 || !aeroporturi.length || !Number.isFinite(c?.aterizareMs)) continue;
       if (c.aterizareMs < t - 6 * 3600_000 || c.aterizareMs > t + 48 * 3600_000) continue;
       const vechi = cautari.find((x) => x.rid === c.rid && x.aterizareMs === c.aterizareMs);
-      noi.push(vechi ? { ...vechi, aeroporturi } : { rid: c.rid, aterizareMs: c.aterizareMs, aeroporturi, urmator: c.aterizareMs - CAUTARE_INCEPE_ORE * 3600_000, incercari: 0 });
+      // Intrările create de o versiune mai veche (fără motivul nepotrivirii) se caută din nou, ca să apară explicația în jurnal.
+      noi.push(vechi ? (vechi.gasit || vechi.motiv ? { ...vechi, aeroporturi } : { ...vechi, aeroporturi, incercari: 0, urmator: c.aterizareMs - CAUTARE_INCEPE_ORE * 3600_000 }) : { rid: c.rid, aterizareMs: c.aterizareMs, aeroporturi, urmator: c.aterizareMs - CAUTARE_INCEPE_ORE * 3600_000, incercari: 0 });
     }
     cautari = noi.slice(0, 60);
     salveazaCautari();
@@ -630,7 +631,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
 
   /** Caută codurile care lipsesc: o cerere de tablă pentru fiecare fereastră de 12 ore care acoperă rezervările în așteptare. */
   async function cautaCoduri(chei, cota, t) {
-    const scadente = cautari.filter((c) => !c.gasit && c.urmator <= t && c.incercari < CAUTARE_INCERCARI).sort((a, b) => a.aterizareMs - b.aterizareMs);
+    const scadente = cautari.filter((c) => !c.gasit && c.urmator <= t && c.incercari < CAUTARE_INCERCARI && c.aterizareMs + 3 * 60 * MINUT > t).sort((a, b) => a.aterizareMs - b.aterizareMs);
     if (!scadente.length || !chei.aerodatabox) return cota;
     for (let i = 0; i < scadente.length && poateFolosiAerodatabox(cota); ) {
       const deMs = scadente[i].aterizareMs - 30 * MINUT;
@@ -648,6 +649,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
           c.urmator = t + CAUTARE_REINCERCARE_ORE * 3600_000;
           if (status !== 200) continue;
           const candidati = candidatiDinTabla(json, c);
+          c.motiv = undefined;
           if (candidati.length === 1) {
             c.gasit = { zbor: candidati[0].zbor, de: candidati[0].de, programat: candidati[0].programat };
             gasite++;
@@ -655,13 +657,15 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
           }
           else if (candidati.length > 1) {
             motive.maiMulti++;
+            c.motiv = `mai mulți candidați: ${candidati.map((x) => `${x.zbor} (${Math.round(x.diferenta)} min)`).join(', ')}`;
             if (verbos) log(`  rezervarea ${c.rid.slice(0, 6)} (${[...c.aeroporturi].join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}): mai mulți candidați: ${candidati.map((x) => `${x.zbor} (${Math.round(x.diferenta)} min)`).join(', ')}`);
           }
           else {
             const aproape = candidatiDinTabla(json, c, 120);
             if (aproape.length) motive.oraDiferita.push(Math.round(aproape[0].diferenta));
             else motive.niciunZbor++;
-            if (verbos) log(`  rezervarea ${c.rid.slice(0, 6)} (${c.aeroporturi.join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}): negăsit — ${descrieNepotrivire(json, c)}`);
+            c.motiv = `negăsit — ${descrieNepotrivire(json, c)}`;
+            if (verbos) log(`  rezervarea ${c.rid.slice(0, 6)} (${c.aeroporturi.join('/')}, ${hhmm(localBudapesta(c.aterizareMs))}): ${c.motiv}`);
           }
         }
         const nepotrivite = grup.length - gasite;
@@ -678,7 +682,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
 
   async function verifica() {
     const t0 = acum();
-    if (cautari.some((c) => !c.gasit && c.urmator <= t0 && c.incercari < CAUTARE_INCERCARI)) {
+    if (cautari.some((c) => !c.gasit && c.urmator <= t0 && c.incercari < CAUTARE_INCERCARI && c.aterizareMs + 3 * 60 * MINUT > t0)) {
       const cota0 = await cautaCoduri(citesteJson(fChei, {}), stareCota(citesteJson(fCota, {}), t0), t0);
       writeFileSync(fCota, JSON.stringify(cota0));
       await new Promise((r) => setTimeout(r, pauzaMs)); // planul gratuit: 1 cerere pe secundă
@@ -746,7 +750,7 @@ export function creazaUrmaritor({ dir, notifica = () => {}, cere = cereAviations
       linii.push(`  zbor ${z.zbor} ${z.data}: aterizare programată ${hhmm(localBudapesta(z.aterizareMs))}, durată estimată ${z.durataMin} min, ${z.urmator != null ? `următoarea verificare ${hhmm(localBudapesta(z.urmator))}` : 'urmărire încheiată'}${r ? `; ultima stare: ${r.status}${r.estimat ? `, estimat ${hhmm(r.estimat)}` : ''}${r.intarziere != null ? ` (${r.intarziere > 0 ? '+' : ''}${r.intarziere} min)` : ''}, sursa ${r.sursa}` : '; încă nicio verificare'}`);
     }
     for (const c of cautari) {
-      linii.push(`  rezervare ${c.rid.slice(0, 6)} fără cod: aeroporturi ${c.aeroporturi.join('/')}, aterizare ${hhmm(localBudapesta(c.aterizareMs))}, ${c.gasit ? `găsit ${c.gasit.zbor}` : `caută de la ${hhmm(localBudapesta(c.urmator))} (încercări ${c.incercari}/${CAUTARE_INCERCARI})`}`);
+      linii.push(`  rezervare ${c.rid.slice(0, 6)} fără cod: aeroporturi ${c.aeroporturi.join('/')}, aterizare ${hhmm(localBudapesta(c.aterizareMs))} (ora Budapestei), ${c.gasit ? `găsit ${c.gasit.zbor}` : c.incercari ? `încercarea ${c.incercari}/${CAUTARE_INCERCARI}: ${c.motiv ?? 'negăsit'}; următoarea căutare la ${hhmm(localBudapesta(c.urmator))} (ora Budapestei)` : `prima căutare la ${hhmm(localBudapesta(c.urmator))} (ora Budapestei)`}`);
     }
     const grupate = {};
     for (const n of necautate) {

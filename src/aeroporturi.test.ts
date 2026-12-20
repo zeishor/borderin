@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aeroporturi, distantaKm, DURATA_IMPLICITA_MIN, durataZborMin, gasesteAeroport, momentVerificare } from './aeroporturi';
+import { aeroporturi, distantaKm, DURATA_IMPLICITA_MIN, durataZborMin, gasesteAeroport, gasesteAeroporturi, momentVerificare } from './aeroporturi';
 
 describe('aeroporturi', () => {
   it('găsește aeroportul după cod și după oraș', async () => {
@@ -10,6 +10,24 @@ describe('aeroporturi', () => {
     expect(gasesteAeroport(l, 'Timisoara')?.iata).toBe('TSR');
     expect(gasesteAeroport(l, 'xyzabc')).toBeUndefined();
     expect(gasesteAeroport(l, '')).toBeUndefined();
+  });
+
+  it('numele românești și aeroporturile alternative ale orașului', async () => {
+    const l = await aeroporturi();
+    const coduri = (t: string) => gasesteAeroporturi(l, t).map((a) => a.iata);
+    expect(coduri('Roma')).toEqual(expect.arrayContaining(['FCO', 'CIA']));
+    expect(coduri('Roma')).not.toContain('RMA'); // Roma din Australia
+    expect(coduri('Londra')).toEqual(expect.arrayContaining(['LHR', 'LGW', 'STN', 'LTN']));
+    expect(coduri('Londra')).not.toContain('YXU'); // London din Canada
+    expect(coduri('Frankfurt')).toEqual(expect.arrayContaining(['FRA', 'HHN']));
+    expect(coduri('Milano')).toEqual(expect.arrayContaining(['MXP', 'LIN']));
+    expect(coduri('Napoli')).toContain('NAP');
+    expect(coduri('Napoli')).not.toContain('APF');
+    expect(coduri('Paris')).toEqual(expect.arrayContaining(['CDG', 'ORY']));
+    expect(coduri('Viena')).toContain('VIE');
+    expect(coduri('Barcelona')).toContain('BCN');
+    expect(coduri('Barcelona')).not.toContain('BLA');
+    expect(coduri('Palma de Mallorca')).toEqual(['PMI']);
   });
 
   it('la mai multe aeroporturi în același oraș îl ia pe cel mai mare', async () => {

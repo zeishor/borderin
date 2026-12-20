@@ -8,43 +8,80 @@ export interface Aeroport {
   lon: number;
   /** 0 mare, 1 mediu, 2 mic. */
   rang: number;
+  /** Nume sub care e cunoscut (orașul, numele aeroportului, cuvinte cheie), normalizate. */
+  etichete: string[];
 }
 
 let incarcat: Promise<Aeroport[]> | undefined;
 
 /** Lista (≈4000 de aeroporturi cu zboruri regulate) se încarcă la nevoie, ca să nu îngreuneze pornirea. */
 export function aeroporturi(): Promise<Aeroport[]> {
-  incarcat ??= import('./aeroporturi-date').then((m) => m.AEROPORTURI.map(([iata, oras, tara, lat, lon, rang]) => ({ iata, oras, tara, lat, lon, rang })));
+  incarcat ??= import('./aeroporturi-date').then((m) =>
+    m.AEROPORTURI.map(([iata, oras, tara, lat, lon, rang, etichete]) => ({ iata, oras, tara, lat, lon, rang, etichete: etichete.split('|').filter(Boolean) })),
+  );
   return incarcat;
 }
 
-/** Găsește aeroportul după cod IATA („STR”) sau după oraș („Cagliari”, „bristol”). La mai multe potriviri îl alege pe cel mai mare. */
-export function gasesteAeroport(lista: Aeroport[], text: string | undefined): Aeroport | undefined {
-  const t = norm(text ?? '');
-  if (!t) return undefined;
+/** Cum scriu dispecerii orașele (în română) față de numele din listă (în engleză sau în limba locală). */
+const NUME_ALTERNATIVE: Record<string, string> = {
+  roma: 'rome',
+  londra: 'london',
+  viena: 'vienna',
+  venetia: 'venice',
+  milano: 'milan',
+  torino: 'turin',
+  napoli: 'naples',
+  neapole: 'naples',
+  florenta: 'florence',
+  genova: 'genoa',
+  praga: 'prague',
+  varsovia: 'warsaw',
+  cracovia: 'krakow',
+  bruxelles: 'brussels',
+  atena: 'athens',
+  lisabona: 'lisbon',
+  copenhaga: 'copenhagen',
+  munchen: 'munich',
+  koln: 'cologne',
+  nurnberg: 'nuremberg',
+  hanovra: 'hannover',
+  marsilia: 'marseille',
+  bucuresti: 'bucharest',
+  belgrad: 'belgrade',
+  salonic: 'thessaloniki',
+  moscova: 'moscow',
+  kiev: 'kyiv',
+  ierusalim: 'jerusalem',
+};
+
+const cuvinte = (t: string) => ` ${t} `;
+
+/**
+ * Aeroporturile unui oraș sau ale unui nume („Londra”, „Frankfurt”, „Milano Bergamo”, „STR”). Un cod IATA dă doar aeroportul lui.
+ * Se potrivește după orașul oficial, numele aeroportului și numele alternative, pe cuvinte întregi. Dacă numele există în mai multe țări
+ * (Roma din Australia, Naples din SUA), rămân doar aeroporturile din țara celui mai mare aeroport găsit. Cele mai mari vin primele.
+ */
+export function gasesteAeroporturi(lista: Aeroport[], text: string | undefined): Aeroport[] {
+  let t = norm(text ?? '');
+  if (!t) return [];
   if (/^[a-z]{3}$/.test(t)) {
     const dupaCod = lista.find((a) => a.iata.toLowerCase() === t);
-    if (dupaCod) return dupaCod;
+    if (dupaCod) return [dupaCod];
   }
-  const celMaiMare = (v: Aeroport[]) => v.sort((a, b) => a.rang - b.rang)[0];
-  const exact = lista.filter((a) => norm(a.oras) === t);
-  if (exact.length) return celMaiMare(exact);
-  // „London Luton”, „Bristol airport”: orașul apare în text (cel puțin 4 litere, ca să nu potrivim „la”, „de” etc.).
-  const continut = lista.filter((a) => {
-    const o = norm(a.oras);
-    return o.length >= 4 && (t.includes(o) || o.includes(t));
-  });
-  return continut.length ? celMaiMare(continut) : undefined;
+  // Numele scris și forma alternativă („milano” și „milan”): unele aeroporturi poartă una, altele pe cealaltă.
+  const termeni = [t, NUME_ALTERNATIVE[t]].filter((x): x is string => Boolean(x));
+  const potrivit = (a: Aeroport) =>
+    a.etichete.some((e) => termeni.some((x) => e === x || (e.length >= 4 && (cuvinte(x).includes(cuvinte(e)) || cuvinte(e).includes(cuvinte(x))))));
+  const gasite = lista.filter(potrivit);
+  if (!gasite.length) return [];
+  const exacte = gasite.filter((a) => a.etichete.some((e) => termeni.includes(e)));
+  const baza = [...(exacte.length ? exacte : gasite)].sort((a, b) => a.rang - b.rang)[0];
+  return gasite.filter((a) => a.tara === baza.tara).sort((a, b) => a.rang - b.rang);
 }
 
-/** Toate aeroporturile unui oraș („Londra” → LHR, LGW, STN, LTN…) sau, la cod IATA, doar acela. Lista e goală dacă nu recunoaște orașul. */
-export function gasesteAeroporturi(lista: Aeroport[], text: string | undefined): Aeroport[] {
-  const unul = gasesteAeroport(lista, text);
-  if (!unul) return [];
-  const t = norm(text ?? '');
-  if (/^[a-z]{3}$/.test(t) && unul.iata.toLowerCase() === t) return [unul];
-  const oras = norm(unul.oras);
-  return lista.filter((a) => norm(a.oras) === oras && a.tara === unul.tara);
+/** Cel mai mare aeroport care se potrivește (pentru durata zborului). */
+export function gasesteAeroport(lista: Aeroport[], text: string | undefined): Aeroport | undefined {
+  return gasesteAeroporturi(lista, text)[0];
 }
 
 export function distantaKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {

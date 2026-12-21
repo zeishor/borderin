@@ -584,3 +584,62 @@ describe('mesaje întrerupte (o rezervare în mai multe mesaje)', () => {
     expect(r.data).toBeUndefined();
   });
 });
+
+describe('numărul de pasageri: adulți, copii, bebeluși', () => {
+  const linie = (pasageri: string, extra = '') =>
+    `Maria \t-\t+40700000001 \t2026-12-22 \tBudapesta-Timisoara \t\t${pasageri} \t18:10 Catania \t   pentru Lovrin \t200 EURO (1.100 RON) \t\t${extra}`;
+  const cate = (text: string) => parseMesaje(text, '2026-12-21').rezervari[0];
+
+  it('„3 adulti+2 copii de 4 si 7 ani” = 5 pasageri, textul rămâne în observații, nu la preluare', () => {
+    const r = cate(linie('3 adulti+2 copii de 4 si 7 ani', 'SIMPLICITY'));
+    expect(r.pasageri).toBe(5);
+    expect(r.observatii).toContain('3 adulti+2 copii de 4 si 7 ani');
+    expect(r.ora).toBe('18:10');
+    expect(r.orasZbor).toBe('Catania');
+    expect(r.lasare).toBe('Lovrin');
+    expect(r.preluare).toBe('Aeroport Budapesta');
+    expect(r.eticheta).toBe('SIMPLICITY');
+    expect(r.plata).toMatchObject({ suma: 200, moneda: 'EUR' });
+  });
+
+  it.each([
+    ['2 adulti', 2],
+    ['2 adulți și 1 copil', 3],
+    ['1 adult + 1 bebe', 2],
+    ['un adult si un copil de 5 ani', 2],
+    ['doi adulti si trei copii', 5],
+    ['2 adulti, 2 copii (4 si 9 ani) si 1 bebelus', 5],
+    ['4 persoane (2 adulti + 2 copii)', 4],
+    ['5 pax: 3 adulti si 2 copii', 5],
+    ['3 adulti si copii de 4 si 7 ani', 5],
+    ['2 adulti 1 copil', 3],
+  ])('„%s” = %i pasageri', (text, n) => {
+    expect(cate(linie(text)).pasageri).toBe(n);
+  });
+
+  it('rezervările fără copii rămân neschimbate', () => {
+    expect(cate(linie('2 pax')).pasageri).toBe(2);
+    expect(cate(linie('Str. Copiilor nr. 3')).pasageri).toBe(1);
+  });
+});
+
+describe('variante de mesaj', () => {
+  const T = '\t';
+  const rez = (...c: string[]) => parseMesaje(c.join(T), '2026-12-21').rezervari[0];
+
+  it('mai multe numere de telefon în aceeași celulă, separate cu / sau , sau |', () => {
+    for (const sep of [' / ', ', ', '; ', ' | ']) {
+      const r = rez('Ion', '-', `+40700000002${sep}+40700000003`, '2026-12-22', 'Budapesta-Timisoara', '', '2 pax', '20:15 Londra', 'pentru Giroc', '180 EURO');
+      expect(r.telefoane).toHaveLength(2);
+    }
+  });
+
+  it('codul de zbor scris înaintea orei: FR 1234 21:55 Dublin', () => {
+    const r = rez('Dan', '-', '+40700000005', '2026-12-23', 'Budapesta-Timisoara', '', '2 adulti si 2 copii', 'FR 1234 21:55 Dublin', 'pentru Lugoj', '220 EURO');
+    expect(r.ora).toBe('21:55');
+    expect(r.zbor).toBe('FR 1234');
+    expect(r.orasZbor).toBe('Dublin');
+    expect(r.lasare).toBe('Lugoj');
+    expect(r.pasageri).toBe(4);
+  });
+});

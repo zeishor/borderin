@@ -48,6 +48,37 @@ const TELEFON_LA_INCEPUT = /^(?:\+\s*|00)?\(?\d[\d\s().-]*\d/;
 const BANI = new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(?:de\\s+)?(${CUVINTE_MONEDA})`, 'gi');
 const CUVINTE_PLATA = /achit|cash|plat[aă]\s+la|la\s+[sș]ofer|\bop\b|ordin\s+de\s+plat|fact\./i;
 
+const NR_CUVINTE: Record<string, number> = { un: 1, o: 1, unu: 1, doi: 2, doua: 2, două: 2, trei: 3, patru: 4, cinci: 5, sase: 6, șase: 6, sapte: 7, șapte: 7, opt: 8 };
+
+/** „3 adulti+2 copii de 4 si 7 ani", „un adult si un bebe", „2 adulți 1 copil": suma persoanelor pe categorii. */
+export function numarCategorii(text: string): number | undefined {
+  let total = 0;
+  let gasit = false;
+  let copii = 0;
+  for (const m of text.matchAll(/(?<![\p{L}\d])(\d{1,2}|un|unu|o|doi|două|doua|trei|patru|cinci|[sș]ase|[sș]apte|opt)\s*(adul[tț]i?|copii|copil|copila|bebelu[sș]i?|bebe)(?![\p{L}])/giu)) {
+    const n = /^\d/.test(m[1]) ? Number(m[1]) : NR_CUVINTE[m[1].toLowerCase()];
+    if (!n) continue;
+    total += n;
+    gasit = true;
+    if (/^(copi|bebe)/i.test(m[2])) copii += n;
+  }
+  // „copii de 4 si 7 ani" fără număr: câte vârste, atâția copii.
+  if (!copii) {
+    const v = text.match(/copii\s+(?:de\s+)?(\d{1,2}(?:\s*(?:si|și|,|\+|-)\s*\d{1,2})+)\s*ani/i);
+    if (v) {
+      total += v[1].split(/\D+/).filter(Boolean).length;
+      gasit = true;
+    }
+  }
+  return gasit ? total : undefined;
+}
+
+/** Numărul de pasageri dintr-un text: „5 pax", „5 persoane" sau, fără asta, suma adulților, copiilor și bebelușilor. */
+export function numarPasageri(text: string): number | undefined {
+  const explicit = text.match(/(\d+)\s*(?:pax|persoane|persoana|pers)(?![a-zăâîșț])/i);
+  return explicit ? Number(explicit[1]) : numarCategorii(text);
+}
+
 const norm = (s: string) =>
   s
     .normalize('NFD')
@@ -110,7 +141,8 @@ function parseData(c: string): string | undefined {
 
 function extrageTelefoane(celula: string): Telefon[] {
   const rezultat: Telefon[] = [];
-  for (const parte of celula.split(';')) {
+  // Mai multe numere într-o celulă: separate cu punct și virgulă sau, când urmează direct alt număr, cu / , sau |
+  for (const parte of celula.split(/;|\s*[/,|]\s*(?=(?:\+\s*|00)?\d[\d\s().-]{7,}\d)/)) {
     const t = parte.trim();
     const m = t.match(TELEFON_LA_INCEPUT);
     if (!m || cifre(m[0]) < 8) continue;
@@ -505,7 +537,13 @@ function cautaCodZbor(text: string): string | undefined {
   return undefined;
 }
 
+/** Codul de zbor scris înaintea orei ("FR 1234 21:55 Dublin") trece după oră ("21:55 FR 1234 Dublin"): ora trebuie să fie prima în celulă. */
+function oraPrima(c: string): string {
+  return c.replace(/^([A-Za-z][A-Za-z0-9]\s?\d{3,4})\s+(\d{1,2}[:;.]\d{2})(?!\d)/, (tot, cod: string, ora: string) => (new RegExp(`^${COD_ZBOR_STRICT.source}$`).test(cod.toUpperCase()) && !NU_E_ZBOR.has(cod.slice(0, 2).toUpperCase()) ? `${ora} ${cod}` : tot));
+}
+
 function parseRezervare(cells: string[], original: string, trimis: string): RezervareExtrasa {
+  cells = cells.map(oraPrima);
   const idxTel = cells.findIndex(esteCelulaTelefon);
   const idxRuta = cells.findIndex((c, i) => i !== idxTel && !!parseRuta(c));
   const ruta = idxRuta >= 0 ? parseRuta(cells[idxRuta]) : undefined;
@@ -575,7 +613,7 @@ function parseRezervare(cells: string[], original: string, trimis: string): Reze
       return;
     }
 
-    if (/pax|bagaj|\btel\b/i.test(c) || c.length > 60) {
+    if (/pax|bagaj|\btel\b/i.test(c) || c.length > 60 || numarCategorii(c) !== undefined) {
       note.push(c);
       if (/pax/i.test(c)) celulePax.push(c);
       for (const tel of telefoaneDinText(c)) adaugaTelefon(telefoane, tel);
@@ -651,12 +689,12 @@ function parseRezervare(cells: string[], original: string, trimis: string): Reze
     }
   }
 
-  const pax = original.match(/(\d+)\s*pax/i);
+  const pasageri = numarPasageri(original);
 
   return {
     nume: nume.join(' ') || numeDinTelefon || '',
     telefoane,
-    pasageri: pax ? Number(pax[1]) : 1,
+    pasageri: pasageri ?? 1,
     ora,
     zbor: zbor ?? cautaCodZbor(original),
     orasZbor,
@@ -682,6 +720,7 @@ function esteMetadata(c: string): boolean {
     /^(retur|dus)\b/i.test(c) ||
     !!parseAntet(c, '2000-01-01') ||
     /pax|bagaj|\btel\b/i.test(c) ||
+    numarCategorii(c) !== undefined ||
     c.length > 60
   );
 }
@@ -828,7 +867,7 @@ function parseLiber(text: string, trimis: string): RezervareExtrasa | undefined 
   return {
     nume: numeLiber(idxTel >= 0 ? principal.slice(0, idxTel) : principal),
     telefoane: tel,
-    pasageri: pax ? Number(pax[1]) : 1,
+    pasageri: pax ? Number(pax[1]) : (numarCategorii(text) ?? 1),
     ora,
     zbor: cautaCodZbor(text),
     orasZbor,

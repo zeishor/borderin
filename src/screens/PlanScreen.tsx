@@ -142,11 +142,12 @@ export function PlanScreen({ id }: { id: string }) {
   };
   const mesaj = (ora: number, adresa: string) =>
     `Bună ziua! Sunt șoferul dumneavoastră. Data cursei: ${fmtData(cursa.data)}. Vă preiau la ora ${oraDin(ora)} de la ${adresa}. Mulțumesc!`;
-  const start = setari.adresaPornire || 'Timisoara';
+  const start = plan?.startGasit === 'locația curentă' ? 'Locația curentă' : setari.adresaPornire || 'Timisoara';
 
   return (
     <Screen title="Plan de preluare" backTo={`/cursa/${id}`}>
-      {!setari.adresaPornire && <p class="muted">Completează în Setări punctul de plecare; acum ruta pornește din centrul Timișoarei.</p>}
+      {!setari.adresaPornire && setari.pornireDinLocatie === false && <p class="muted">Completează în Setări punctul de plecare; acum ruta pornește din centrul Timișoarei.</p>}
+      {setari.pornireDinLocatie !== false && plan && plan.startGasit !== 'locația curentă' && <p class="muted">Locația curentă nu a fost disponibilă (permisiune sau GPS), așa că ruta pornește din {setari.adresaPornire || 'centrul Timișoarei'}.</p>}
       <button class="primary" disabled={lucreaza} onClick={calculeaza}>
         {lucreaza ? 'Calculez…' : plan ? 'Recalculează ruta' : 'Calculează ruta'}
       </button>

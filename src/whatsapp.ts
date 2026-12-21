@@ -157,6 +157,7 @@ async function sincronizeazaZboruri(baza: string, token: string): Promise<void> 
   if (!r.ok) return;
   const raspuns = (await r.json()) as { zboruri: InfoZbor[]; deduse?: CodDedus[]; sugestii?: SugestiiZbor[]; stari?: { rid: string; text: string }[] };
   infoZboruri = new Map(raspuns.zboruri.map((z) => [z.id, z]));
+  await pastreazaInfoZboruri();
   await completeazaCoduri(raspuns.deduse ?? []);
   await salveazaSugestii(raspuns.sugestii ?? []);
   await salveazaStariCautare(raspuns.stari ?? []);
@@ -207,11 +208,28 @@ export async function completeazaCoduri(deduse: CodDedus[]): Promise<void> {
   }
 }
 
+/** Scrie pe rezervări ultima stare primită, ca să rămână după ce scriptul nu mai urmărește zborul. */
+async function pastreazaInfoZboruri(): Promise<void> {
+  const { curse } = getState();
+  for (const r of getState().rezervari) {
+    if (r.directie !== 'retur' || !r.zbor) continue;
+    const data = curse.find((c) => c.id === r.cursaId)?.data;
+    const i = data ? infoZboruri.get(cheieZbor(r.zbor, data)) : undefined;
+    if (!i) continue;
+    const nou = { id: i.id, status: i.status, plecat: i.plecat, programat: i.programat, estimat: i.estimat, intarziere: i.intarziere, sursa: i.sursa };
+    if (JSON.stringify(nou) === JSON.stringify(r.zborInfo)) continue;
+    await saveRezervare({ ...r, zborInfo: nou });
+  }
+}
+
 /** Informația despre zborul unei rezervări de retur, dacă scriptul a verificat-o. */
 export function infoZborRezervare(r: Rezervare): InfoZbor | undefined {
   if (r.directie !== 'retur' || !r.zbor) return undefined;
   const data = getState().curse.find((c) => c.id === r.cursaId)?.data;
-  return data ? infoZboruri.get(cheieZbor(r.zbor, data)) : undefined;
+  if (!data) return undefined;
+  const id = cheieZbor(r.zbor, data);
+  // Starea de la script, iar dacă nu mai e (script oprit, zbor ieșit din urmărire), ultima păstrată pe rezervare.
+  return infoZboruri.get(id) ?? (r.zborInfo?.id === id ? (r.zborInfo as InfoZbor) : undefined);
 }
 
 /** Cât de multă întârziere (minute) trece de „la timp”: sub prag chipul rămâne verde. */

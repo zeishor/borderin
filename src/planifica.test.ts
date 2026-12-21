@@ -126,3 +126,32 @@ describe('poziții alese de șofer', () => {
   });
 });
 
+
+describe('punctul de plecare', () => {
+  const rezervare = { directie: 'dus', ora: '18:00', zbor: 'FR1', preluare: 'Mosnita Noua', nume: 'A', pasageri: 1, telefoane: [] } as unknown as Rezervare;
+  const l = (nume: string, lat: number, lon: number) => ({ nume, ascii: nume, judet: '', lat, lon, pop: 1 });
+  const baza = [l('Mosnita Noua', 45.7, 21.3), l('Timisoara', 45.75, 21.23), l('Nadlac', 46.17, 20.75)];
+  const cuGps = (lat: number, lon: number) =>
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: lat, longitude: lon } }) } });
+  const faraGps = () => vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: (_ok: unknown, nu: () => void) => nu() } });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('pornește din locația curentă, nu din adresa din Setări', async () => {
+    cuGps(45.9, 21.5);
+    const p = await planifica([rezervare], { ...setari, adresaPornire: 'Giroc', punctGranita: 'Nadlac', tomtomCheie: '' } as never, baza);
+    expect(p.start).toEqual({ lat: 45.9, lon: 21.5 });
+    expect(p.startGasit).toBe('locația curentă');
+    expect(p.startAprox).toBe(false);
+  });
+
+  it('fără GPS sau cu locația dezactivată în Setări, pornește din adresa din Setări', async () => {
+    faraGps();
+    const refuz = await planifica([rezervare], { ...setari, adresaPornire: 'Timisoara', punctGranita: 'Nadlac', tomtomCheie: '' } as never, baza);
+    expect(refuz.startGasit).not.toBe('locația curentă');
+    expect(refuz.start).not.toEqual({ lat: 45.9, lon: 21.5 });
+    cuGps(45.9, 21.5);
+    const oprit = await planifica([rezervare], { ...setari, pornireDinLocatie: false, adresaPornire: 'Timisoara', punctGranita: 'Nadlac', tomtomCheie: '' } as never, baza);
+    expect(oprit.start).not.toEqual({ lat: 45.9, lon: 21.5 });
+  });
+});

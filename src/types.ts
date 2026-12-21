@@ -69,6 +69,8 @@ export interface Rezervare {
   nume: string;
   telefoane: Telefon[];
   pasageri: number;
+  /** Adresele pe pasager (unul pe loc, gol = ca prima completată): preluarea la dus, lăsarea la retur. Dacă sunt completate, câmpul de preluare/lăsare e derivat din ele și planul de rută le folosește. */
+  adresePasageri?: string[];
   /** HH:MM — ora zborului sau a preluării, cum scrie în mesaj. */
   ora?: string;
   /** Codul zborului (ex. FR5249, W6 2289), pentru urmărirea întârzierilor. */
@@ -80,6 +82,8 @@ export interface Rezervare {
   /** Zboruri care aterizează în jurul orei rezervării (de la orice aeroport), găsite de script când codul nu s-a putut deduce; de ales manual. */
   /** Ce a făcut scriptul cu căutarea codului (afișat sub câmpul de cod, ca să se vadă de ce lipsește). */
   zborCautare?: string;
+  /** Ultima stare a zborului primită de la script, păstrată ca chipul și ora să rămână colorate și când scriptul nu mai răspunde sau zborul a ieșit din urmărire. */
+  zborInfo?: { id: string; status: string; plecat: boolean; programat?: string; estimat?: string; intarziere?: number; sursa: string };
   zborSugestii?: { zbor: string; de: string; programat?: string; diferenta: number; oras?: boolean }[];
   /** Ora programată a zborului găsit automat, HH:MM (ora Budapestei), dacă diferă de ora din rezervare. */
   zborOraProgramata?: string;
@@ -225,6 +229,8 @@ export interface Setari {
   drumDusOre: number;
   /** Adresa de unde pleci. */
   adresaPornire: string;
+  /** Planul de preluare pornește din locația curentă (implicit da); dezactivat, pornește din adresa de mai sus. */
+  pornireDinLocatie?: boolean;
   /** Localitatea punctului de trecere a graniței. */
   punctGranita: string;
   /** Minute petrecute la fiecare preluare. */

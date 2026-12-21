@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const salvate: unknown[] = [];
 let rezervari: unknown[] = [];
+const curse = [{ id: 'c1', data: '2026-12-20' }];
 vi.mock('./store', () => ({
-  getState: () => ({ rezervari, curse: [], setari: {} }),
+  getState: () => ({ rezervari, curse, setari: {} }),
   saveRezervare: async (r: unknown) => void salvate.push(r),
   saveDesemnare: async () => undefined,
 }));
 
-import { completeazaCoduri, salveazaStariCautare, salveazaSugestii } from './whatsapp';
+import { completeazaCoduri, infoZborRezervare, salveazaStariCautare, salveazaSugestii, stareChipZbor } from './whatsapp';
 
 describe('codurile găsite de script ajung pe rezervare', () => {
   beforeEach(() => {
@@ -39,5 +40,13 @@ describe('codurile găsite de script ajung pe rezervare', () => {
     await salveazaStariCautare([{ rid: 'roma', text: 'încercarea 1/6: mai mulți candidați: FR8261 (0 min), W62344 (30 min)' }, { rid: 'are', text: 'ceva' }]);
     expect(salvate).toHaveLength(1);
     expect(salvate[0]).toMatchObject({ id: 'roma', zborCautare: expect.stringContaining('FR8261') });
+  });
+
+  it('ultima stare păstrată pe rezervare colorează chipul și când scriptul nu mai trimite nimic', () => {
+    const info = { id: 'FR8261|2026-12-20', status: 'aterizat', plecat: true, programat: '2026-12-20T22:50', estimat: '2026-12-20T22:55', intarziere: 5, sursa: 'AeroDataBox' };
+    const r = { id: 'roma', cursaId: 'c1', directie: 'retur', ora: '22:50', zbor: 'FR8261', zborInfo: info } as never;
+    expect(stareChipZbor(infoZborRezervare(r))).toMatchObject({ clasa: 'verde', delta: '+5' });
+    // un cod schimbat între timp nu mai folosește starea veche
+    expect(infoZborRezervare({ ...(r as object), zbor: 'W62344' } as never)).toBeUndefined();
   });
 });

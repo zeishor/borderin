@@ -2,6 +2,7 @@
 import { distantaKm, type Loc } from './localitati';
 import { conditiiLa, evalueaza, prognoza, ziua } from './meteo';
 import { orarCursa } from './orarcursa';
+import { pozitiaCurenta } from './pozitie';
 import { rute, type Rute } from './rutare';
 import {
   ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, cheieAdresa, centruLocalitate, cheiePereche, coordonateDin, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
@@ -11,7 +12,7 @@ import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Seta
 const MINIM_NESIGUR = 10;
 const MAXIM_KM = 30;
 
-type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'pozitiiAdrese' | 'adresaPornire' | 'punctGranita'>;
+type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'pozitiiAdrese' | 'adresaPornire' | 'punctGranita' | 'pornireDinLocatie'>;
 type SetariOrar = SetariRuta & Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePreluare' | 'minuteGranita' | 'meteoActiv' | 'meteoPrudenta'>;
 
 /** Serviciile de rute (TomTom, Mapbox, openrouteservice) care lucrează împreună; fără nicio cheie, doar estimări. */
@@ -20,6 +21,18 @@ type Serviciu = Rute;
 /** Adaugă în plan ce nu a mers la servicii (cotă epuizată, eroare) și s-a ocolit. */
 function cuAvertizari<T extends PlanPreluare | PlanRetur>(plan: T, serviciu?: Serviciu): T {
   return serviciu?.probleme.size ? { ...plan, avertizari: [...serviciu.probleme] } : { ...plan, avertizari: undefined };
+}
+
+/**
+ * Punctul de plecare al drumului de preluare: locația curentă a telefonului; dacă nu e disponibilă (permisiune refuzată, fără GPS)
+ * sau e dezactivată în Setări, adresa de acolo (sau centrul Timișoarei).
+ */
+async function punctPornire(setari: SetariRuta, serviciu: Serviciu | undefined, baza: Loc[], pozitie: () => Promise<Punct | undefined> = pozitiaCurenta) {
+  if (setari.pornireDinLocatie !== false) {
+    const p = await pozitie();
+    if (p) return { punct: p, aprox: false, gasit: 'locația curentă' };
+  }
+  return localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza);
 }
 
 const serviciul = (setari: SetariRuta): Serviciu | undefined => rute(setari);
@@ -73,7 +86,7 @@ export async function planifica(
   }
   if (!opriri.length) throw new Error('Nicio rezervare de dus cu adresă de preluare.');
 
-  const start = await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza);
+  const start = await punctPornire(setari, serviciu, baza);
   const granita = await localizeaza(setari.punctGranita || 'Nadlac', serviciu, baza);
   const chei = [START, ...opriri.map((o) => o.cheie), GRANITA, AEROPORT];
   const puncte = [start.punct, ...opriri.map((o) => o.punct!), granita.punct, AEROPORT_BUD];
@@ -142,7 +155,8 @@ export async function planifica(
  */
 export async function reaplica(plan: PlanPreluare, rezervari: Rezervare[], setari: SetariOrar, baza: Loc[], cursa: Cursa): Promise<PlanPreluare> {
   const serviciu = serviciul(setari);
-  const start = plan.start ?? (await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza)).punct;
+  // Locația de acum (șoferul poate fi deja pe drum); fără ea, punctul din plan sau adresa din Setări.
+  const start = (setari.pornireDinLocatie !== false ? await pozitiaCurenta() : undefined) ?? plan.start ?? (await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza)).punct;
   const granita = plan.granita ?? (await localizeaza(setari.punctGranita || 'Nadlac', serviciu, baza)).punct;
   const coord: Record<string, Punct> = { [START]: start, [GRANITA]: granita, [AEROPORT]: AEROPORT_BUD };
   for (const o of plan.opriri) if (o.punct) coord[o.cheie] = o.punct;

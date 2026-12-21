@@ -5,6 +5,7 @@ import { Contact } from '../contactbuton';
 import { Incasare } from '../incasare';
 import { Field, Screen } from '../ui';
 import { linkZbor } from '../zbor';
+import { adreseDinText, textDinAdrese } from '../adrese';
 import { NavButoane } from '../navbuton';
 import type { Directie, Moneda, Plata, Rezervare, StarePlata, Telefon } from '../types';
 
@@ -19,7 +20,7 @@ export function RezervareScreen({ id }: { id: string }) {
     set({ telefoane: r.telefoane.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
   const text = (k: 'zbor' | 'orasZbor' | 'preluare' | 'lasare' | 'observatii' | 'eticheta') => ({
     value: r[k] ?? '',
-    onInput: (e: Event) => set({ [k]: (e.currentTarget as HTMLInputElement).value || undefined, ...(k === 'zbor' ? { zborDedus: undefined, zborIncert: undefined, zborSugestii: undefined, zborCautare: undefined, zborOraProgramata: undefined } : {}) }),
+    onInput: (e: Event) => set({ [k]: (e.currentTarget as HTMLInputElement).value || undefined, ...(k === 'preluare' || k === 'lasare' ? { adresePasageri: undefined } : {}), ...(k === 'zbor' ? { zborDedus: undefined, zborIncert: undefined, zborSugestii: undefined, zborCautare: undefined, zborInfo: undefined, zborOraProgramata: undefined } : {}) }),
   });
 
   async function sterge() {
@@ -66,7 +67,7 @@ export function RezervareScreen({ id }: { id: string }) {
             <button
               type="button"
               class="chip zbor zbor-gri"
-              onClick={() => set({ zbor: z.zbor, zborDedus: undefined, zborIncert: undefined, zborSugestii: undefined, zborCautare: undefined, zborOraProgramata: ora && ora !== r.ora ? ora : undefined })}
+              onClick={() => set({ zbor: z.zbor, zborDedus: undefined, zborIncert: undefined, zborSugestii: undefined, zborCautare: undefined, zborInfo: undefined, zborOraProgramata: ora && ora !== r.ora ? ora : undefined })}
             >
               ✈ {z.zbor} · {z.de}
               {ora ? ` · ${ora}` : ''}
@@ -124,6 +125,28 @@ export function RezervareScreen({ id }: { id: string }) {
       <Field label="Lăsare">
         <input {...text('lasare')} />
       </Field>
+      {r.pasageri > 1 && (() => {
+        // La grup, fiecare pasager poate fi preluat/lăsat la altă adresă. Planul de rută folosește câmpul de mai sus, pe care îl construim din ele.
+        const camp = r.directie === 'dus' ? 'preluare' : 'lasare';
+        const adrese = (r.adresePasageri ?? adreseDinText(r[camp], r.pasageri)).slice();
+        while (adrese.length < r.pasageri) adrese.push('');
+        const completate = adrese.filter((a) => a.trim()).length;
+        const schimba = (i: number, v: string) => {
+          const noi = adrese.map((a, j) => (j === i ? v : a));
+          set({ adresePasageri: noi, [camp]: textDinAdrese(noi) });
+        };
+        return (
+          <details class="adrese-pasageri" open={completate > 1}>
+            <summary>{r.directie === 'dus' ? 'Preluare' : 'Lăsare'} pe pasager ({r.pasageri})</summary>
+            <p class="muted">Dacă pasagerii sunt {r.directie === 'dus' ? 'preluați' : 'lăsați'} la adrese diferite, scrie-le aici. Locurile goale merg la prima adresă completată, iar planul de rută ia în calcul fiecare adresă.</p>
+            {adrese.map((a, i) => (
+              <Field label={`Pasager ${i + 1}`} key={i}>
+                <input value={a} placeholder={i === 0 ? '' : 'ca prima adresă'} onInput={(e) => schimba(i, e.currentTarget.value)} />
+              </Field>
+            ))}
+          </details>
+        );
+      })()}
       <NavButoane preluare={r.preluare} lasare={r.lasare} />
       <h2 class="day">Contact</h2>
       <Contact r={r} />

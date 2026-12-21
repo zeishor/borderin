@@ -148,7 +148,12 @@ export function SetariScreen() {
       <p class="muted">Se deschide ca link; dacă aplicația e instalată, telefonul o poate deschide direct pe ea.</p>
 
       <h2 class="day">Plan de preluare</h2>
-      <Field label="Punct de plecare (adresa ta)">
+      <label class="row">
+        <input type="checkbox" style="width:auto;min-height:0" checked={setari.pornireDinLocatie !== false} onChange={(e) => saveSetari({ ...setari, pornireDinLocatie: e.currentTarget.checked })} />
+        <span>Planul de preluare pornește din locația mea curentă</span>
+      </label>
+      <p class="muted">Telefonul îți cere permisiunea de locație. Fără ea, ruta pornește din adresa de mai jos.</p>
+      <Field label="Adresa ta (acasă: punct de rezervă la preluare și de întoarcere la retur)">
         <input
           value={setari.adresaPornire}
           placeholder="Timisoara, Str. Exemplu 1"

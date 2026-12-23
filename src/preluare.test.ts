@@ -97,6 +97,6 @@ describe('retur', () => {
   });
   it('circuitul: aeroportul, lăsările în ordinea planului (coordonate doar când poziția e sigură), apoi lăsările necuprinse', () => {
     const l = [retur('1', 'A 1, Arad'), retur('2', 'B 2, Arad'), retur('3', 'Aeroport Arad')];
-    expect(circuitCalculat(l, planR)).toEqual(['Aeroport Budapesta', '46.1,21.3', 'A 1, Arad', 'Aeroport Arad']);
+    expect(circuitCalculat(l, planR)).toEqual(['46.1,21.3', 'A 1, Arad', 'Aeroport Arad']);
   });
 });

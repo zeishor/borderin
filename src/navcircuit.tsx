@@ -29,32 +29,48 @@ export function ButonCircuit({ plan, rezervari }: { plan: PlanPreluare; rezervar
 }
 
 /**
- * Circuitul de la retur: preluările (aeroportul), apoi lăsările. Cu un plan calculat și la zi, lăsările merg în ordinea cea mai rapidă;
- * fără plan, în ordinea rezervărilor.
+ * Circuitul de la retur: doar lăsările, pornind de unde ești (după preluare, de la aeroport). Aeroportul nu intră ca oprire,
+ * altfel Maps te trimite înapoi acolo. Cu un plan calculat și la zi, lăsările merg în ordinea cea mai rapidă;
+ * fără plan, în ordinea rezervărilor. Preluarea are propriul link.
  */
 export function ButonCircuitRetur({ rezervari, plan }: { rezervari: Rezervare[]; plan?: PlanRetur }) {
   const nav = navigatieAleasa();
-  const lista = plan ? circuitCalculat(rezervari, plan) : circuitRetur(rezervari);
+  const lista = plan ? circuitCalculat(rezervari, plan) : circuitLasari(rezervari);
+  const preluari = circuitRetur(rezervari.map((r) => ({ preluare: r.preluare })));
   const { href, taiate } = linkCircuitLocuri(lista, nav);
-  if (!href) return null;
+  const hrefPreluare = preluari.length ? linkCircuitLocuri(preluari, nav).href : undefined;
+  if (!href && !hrefPreluare) return null;
   const waze = nav === 'waze';
   return (
     <>
-      <a class="wa" href={href} target="_blank" rel="noopener">
-        {waze ? `🧭 Waze: ${lista[0]}` : `🧭 Navighează circuitul de retur (${lista.length} locuri${plan ? ', în ordinea calculată' : ''})`}
-      </a>
+      {hrefPreluare && (
+        <a class="wa" href={hrefPreluare} target="_blank" rel="noopener">
+          {waze ? `🧭 Waze: ${preluari[0]}` : `🧭 Navighează la preluare (${preluari.join(' + ')})`}
+        </a>
+      )}
+      {href && (
+        <a class="wa" href={href} target="_blank" rel="noopener">
+          {waze ? `🧭 Waze: ${lista[0]}` : `🧭 Navighează lăsările (${lista.length} ${lista.length === 1 ? 'loc' : 'locuri'}${plan ? ', în ordinea calculată' : ''}) de unde ești`}
+        </a>
+      )}
       {waze && lista.length > 1 && <p class="muted">Waze acceptă o singură destinație, deci duce la primul loc. Pentru tot circuitul odată alege Google Maps în Setări.</p>}
       {!waze && taiate > 0 && <p class="muted">Google Maps primește cel mult 9 opriri: ultimele {taiate} nu intră în link.</p>}
     </>
   );
 }
 
-/** Preluările, apoi lăsările în ordinea planului (coordonate când poziția e sigură), apoi lăsările pe care planul nu le cuprinde. */
+/** Lăsările în ordinea rezervărilor, fără locurile de preluare. */
+export function circuitLasari(rezervari: Rezervare[]): string[] {
+  const preluari = circuitRetur(rezervari.map((r) => ({ preluare: r.preluare })));
+  return circuitRetur(rezervari.map((r) => ({ lasare: r.lasare }))).filter((l) => !preluari.some((p) => cheieAdresa(p) === cheieAdresa(l)));
+}
+
+/** Lăsările în ordinea planului (coordonate când poziția e sigură), apoi lăsările pe care planul nu le cuprinde. Fără locul de preluare. */
 export function circuitCalculat(rezervari: Rezervare[], plan: PlanRetur): string[] {
   const cheie = (l: string) => cheieAdresa(l);
   const dinPlan = new Set(plan.opriri.map((o) => o.cheie));
   const preluari = circuitRetur(rezervari.map((r) => ({ preluare: r.preluare })));
   const ordine = plan.opriri.map((o) => (o.punct && !o.aprox ? `${o.punct.lat},${o.punct.lon}` : o.adresa));
   const alte = circuitRetur(rezervari.map((r) => ({ lasare: r.lasare }))).filter((l) => !dinPlan.has(cheie(l)) && !preluari.some((p) => cheie(p) === cheie(l)));
-  return [...preluari, ...ordine, ...alte];
+  return [...ordine, ...alte];
 }

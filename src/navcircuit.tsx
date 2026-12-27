@@ -19,7 +19,7 @@ export function ButonCircuit({ plan, rezervari }: { plan: PlanPreluare; rezervar
       : `🧭 Navighează toate opririle (${ramase.length}) până la aeroport`;
   return (
     <>
-      <a class="wa" href={href} target="_blank" rel="noopener">
+      <a class="wa circuit" href={href} target="_blank" rel="noopener">
         {eticheta}
       </a>
       {waze && ramase.length > 1 && <p class="muted">Waze acceptă o singură destinație: după fiecare preluare revii aici pentru următoarea. Pentru tot circuitul odată alege Google Maps în Setări.</p>}
@@ -44,12 +44,12 @@ export function ButonCircuitRetur({ rezervari, plan }: { rezervari: Rezervare[];
   return (
     <>
       {hrefPreluare && (
-        <a class="wa" href={hrefPreluare} target="_blank" rel="noopener">
+        <a class="wa circuit" href={hrefPreluare} target="_blank" rel="noopener">
           {waze ? `🧭 Waze: ${preluari[0]}` : `🧭 Navighează la preluare (${preluari.join(' + ')})`}
         </a>
       )}
       {href && (
-        <a class="wa" href={href} target="_blank" rel="noopener">
+        <a class="wa circuit" href={href} target="_blank" rel="noopener">
           {waze ? `🧭 Waze: ${lista[0]}` : `🧭 Navighează lăsările (${lista.length} ${lista.length === 1 ? 'loc' : 'locuri'}${plan ? ', în ordinea calculată' : ''}) de unde ești`}
         </a>
       )}

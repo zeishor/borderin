@@ -327,7 +327,7 @@ export async function sincronizeaza(): Promise<StareSincronizare | undefined> {
     scrie(K_DUPA, max);
     stare = { ok: true, la: acum, mesaje: mesaje.length };
   } catch (e) {
-    const nu = e instanceof TypeError || (e instanceof DOMException && e.name !== 'AbortError') ? 'Nu pot ajunge la scriptul WhatsApp (pornit? aceeași adresă?).' : undefined;
+    const nu = e instanceof TypeError || (e instanceof DOMException && e.name !== 'AbortError') ? 'Nu pot ajunge la server (ești intrat în cont? ai internet?).' : undefined;
     stare = { ok: false, la: acum, mesaje: 0, eroare: nu ?? (e instanceof Error ? e.message : 'Eroare.') };
   }
   anunta();

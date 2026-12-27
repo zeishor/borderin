@@ -246,6 +246,8 @@ export interface Setari {
   /** Adresa scriptului care citește WhatsApp (implicit http://127.0.0.1:8787) și tokenul lui. Tokenul nu intră în backup. */
   waUrl?: string;
   waToken?: string;
+  /** Numele contului Borderin în care e intrat dispozitivul (sincronizare cu serverul). Doar local, nu se sincronizează. */
+  contNume?: string;
   /** Cheile pentru urmărirea zborurilor (AeroDataBox prin RapidAPI, AviationStack): aplicația le dă scriptului de pe telefon. Nu intră în backup. */
   aerodataboxCheie?: string;
   aviationstackCheie?: string;

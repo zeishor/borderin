@@ -3,6 +3,7 @@ import { Acordeon } from '../acordeon';
 import { Fereastra } from '../fereastra';
 import { saveSetari, useStore } from '../store';
 import { Field } from '../ui';
+import { iesiDinCont, intraInCont, sincron, URL_SERVER_IMPLICIT, useStareSincron } from '../sincron';
 import { sincronizeaza, type StareSincronizare } from '../whatsapp';
 
 const URL_INSTALATOR = 'https://zeishor.github.io/borderin/termux/instaleaza.sh';
@@ -53,6 +54,75 @@ function tokenNou(): string {
   return btoa(String.fromCharCode(...octeti)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
+function Cont() {
+  const { setari } = useStore();
+  const stare = useStareSincron();
+  const [adresa, setAdresa] = useState(URL_SERVER_IMPLICIT);
+  const [utilizator, setUtilizator] = useState('');
+  const [parola, setParola] = useState('');
+  const [eroare, setEroare] = useState<string>();
+  const [lucreaza, setLucreaza] = useState(false);
+
+  if (setari.contNume) {
+    return (
+      <>
+        <p>
+          Ești intrat în contul <strong>{setari.contNume}</strong>. Cursele, rezervările, mașinile, deconturile și setările se păstrează pe server și apar la fel pe
+          toate dispozitivele tale. Pozele (bilete, bonuri) rămân pe dispozitivul pe care au fost făcute.
+        </p>
+        <p class="muted">
+          {stare.activ ? 'Se sincronizează…' : stare.ultima ? `Ultima sincronizare: ${new Date(stare.ultima).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}.` : 'Încă nesincronizat.'}
+          {stare.asteptare > 0 && ` ${stare.asteptare} modificări așteaptă să plece.`}
+        </p>
+        {stare.eroare && <p class="eroare">{stare.eroare}</p>}
+        {stare.avertisment && <p class="muted">{stare.avertisment}</p>}
+        <button disabled={stare.activ} onClick={() => void sincron.sincronizeaza()}>
+          Sincronizează acum
+        </button>{' '}
+        <button
+          onClick={async () => {
+            if (confirm('Ieși din cont pe acest dispozitiv? Datele rămân aici, dar nu se mai sincronizează.')) await iesiDinCont();
+          }}
+        >
+          Ieși din cont
+        </button>
+      </>
+    );
+  }
+  return (
+    <>
+      <p class="muted">
+        Cu un cont, datele tale sunt păstrate pe server și le vezi la fel pe telefon și pe calculator, cu copie de siguranță automată. Contul îl creează
+        administratorul serverului; îți dă numele de intrare și o parolă.
+      </p>
+      <Field label="Adresa serverului">
+        <input value={adresa} onChange={(e) => setAdresa(e.currentTarget.value)} />
+      </Field>
+      <Field label="Nume de intrare">
+        <input autocomplete="username" autocapitalize="none" value={utilizator} onInput={(e) => setUtilizator(e.currentTarget.value)} />
+      </Field>
+      <Field label="Parola">
+        <input type="password" autocomplete="current-password" value={parola} onInput={(e) => setParola(e.currentTarget.value)} />
+      </Field>
+      <button
+        disabled={lucreaza || !utilizator.trim() || !parola}
+        onClick={async () => {
+          setLucreaza(true);
+          setEroare(await intraInCont(adresa, utilizator, parola));
+          setParola('');
+          setLucreaza(false);
+        }}
+      >
+        {lucreaza ? 'Intru…' : 'Intră în cont'}
+      </button>
+      {eroare && <p class="eroare">{eroare}</p>}
+      <p class="muted">
+        Prima sincronizare trimite pe server tot ce ai pe acest dispozitiv și aduce ce există deja în cont. Înainte, e bine să faci un backup (Setări → Backup).
+      </p>
+    </>
+  );
+}
+
 /** Fereastra „Automatizări”: cum ajung rezervările și listele dispecerului singure în aplicație, pas cu pas. */
 export function Automatizari({ onClose }: { onClose: () => void }) {
   const { setari } = useStore();
@@ -74,7 +144,11 @@ export function Automatizari({ onClose }: { onClose: () => void }) {
         „Desemnări”, iar rezervările noi apar pe prima pagină, într-un banner, ca să le adaugi cu o atingere.
       </p>
 
-      <Acordeon cheie="auto-1" nivel={2} titlu="Pasul 1 · Token" deschisImplicit>
+      <Acordeon cheie="auto-cont" nivel={2} titlu="Cont Borderin (sincronizare între dispozitive)" deschisImplicit>
+        <Cont />
+      </Acordeon>
+
+      <Acordeon cheie="auto-1" nivel={2} titlu="Varianta cu Termux · Pasul 1 · Token" deschisImplicit={false}>
         <p class="muted">Tokenul e parola dintre aplicație și script: fără el, scriptul nu dă nimic nimănui.</p>
         <Field label="Token">
           <input
@@ -98,7 +172,7 @@ export function Automatizari({ onClose }: { onClose: () => void }) {
         <p class="muted">Dacă generezi unul nou, trebuie pus din nou și în script. Nu intră în backup.</p>
       </Acordeon>
 
-      <Acordeon cheie="auto-2" nivel={2} titlu="Pasul 2 · Telefon (Termux)" deschisImplicit>
+      <Acordeon cheie="auto-2" nivel={2} titlu="Pasul 2 · Telefon (Termux)" deschisImplicit={false}>
         <ol class="pasi">
           <li>
             Instalează <strong>Termux</strong> de pe{' '}
@@ -134,7 +208,7 @@ export function Automatizari({ onClose }: { onClose: () => void }) {
         </ol>
       </Acordeon>
 
-      <Acordeon cheie="auto-3" nivel={2} titlu="Pasul 3 · Legătura cu aplicația" deschisImplicit>
+      <Acordeon cheie="auto-3" nivel={2} titlu="Pasul 3 · Legătura cu aplicația" deschisImplicit={false}>
         <Field label="Adresa scriptului">
           <input
             value={setari.waUrl ?? ''}

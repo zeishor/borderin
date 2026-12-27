@@ -3,6 +3,7 @@ import { parseMesaje } from './parser';
 import { aeroporturi, distantaKm, DURATA_IMPLICITA_MIN, durataZborMin, gasesteAeroport, gasesteAeroporturi } from './aeroporturi';
 import type { Cursa, Rezervare } from './types';
 import { getState, saveDesemnare, saveRezervare } from './store';
+import { sincron } from './sincron';
 import { useEffect, useState } from 'preact/hooks';
 
 /** Un mesaj al dispecerului adus de scriptul care citește WhatsApp. */
@@ -336,9 +337,13 @@ export async function sincronizeaza(): Promise<StareSincronizare | undefined> {
 /** Sincronizează la pornire, la revenirea în aplicație și din minut în minut cât e deschisă. */
 export function useSincronizare(): void {
   useEffect(() => {
-    sincronizeaza();
-    const t = setInterval(sincronizeaza, 60_000);
-    const v = () => document.visibilityState === 'visible' && sincronizeaza();
+    const tot = () => {
+      void sincronizeaza();
+      void sincron.sincronizeaza(); // datele aplicației, cu serverul (doar dacă ești intrat într-un cont)
+    };
+    tot();
+    const t = setInterval(tot, 60_000);
+    const v = () => document.visibilityState === 'visible' && tot();
     document.addEventListener('visibilitychange', v);
     return () => {
       clearInterval(t);

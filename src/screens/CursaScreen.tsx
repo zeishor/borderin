@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { go } from '../router';
-import { deleteCheltuiala, deleteCursa, newId, saveBilet, saveCheltuiala, saveCursa, saveRezervare, useStore } from '../store';
+import { deleteCheltuiala, deleteCursa, newId, saveBilet, saveCheltuiala, saveCursa, saveRezervare, saveSetari, useStore } from '../store';
 import { datorii, textBani, fmtSuma, incasariDin, arePlataIncasata, azi, fmtMoment, fmtData, fmtSumaBilet, textCheltuieli, textDeIncasat, textIncasat, textRevolut, titluCursa, totalPasageri } from '../format';
 import { Contact } from '../contactbuton';
 import { ButonLipeste } from '../lipeste';
@@ -10,7 +10,8 @@ import { orarCursa } from '../orarcursa';
 import { cardurilePreluare, ordineLasare, type CardPreluare } from '../preluare';
 import { planificaRetur } from '../planifica';
 import { incarcaLocalitati } from '../localitati';
-import { cheiePereche, oraDin, opririDinRezervari, ACASA, START } from '../ruta';
+import { AlegePozitie } from './AlegePozitie';
+import { cheieAdresa, cheiePereche, oraDin, opririDinRezervari, ACASA, START } from '../ruta';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
 import { IN_UNGARIA, oreSugerate, plecarePentruAterizare, textPlecarePentruAterizare } from '../ore';
@@ -28,7 +29,7 @@ import { analizaCursa, soldCurse } from '../decontcursa';
 import { impartire, textImpartire } from '../decont';
 import { inRon } from '../curs';
 import { statusLocala } from '../locale';
-import type { MonedaBilet, PlanRetur, Rezervare } from '../types';
+import type { MonedaBilet, PlanRetur, Punct, Rezervare } from '../types';
 
 const SEMN = { dus: '↗', retur: '↙' } as const;
 
@@ -192,7 +193,7 @@ function Sectiune(props: { sens: 'dus' | 'retur'; cursaId: string; arePrimul: bo
 }
 
 /** Ordinea de lăsare calculată, cu minutele dintre opriri. */
-function OrdineRetur({ plan }: { plan: PlanRetur }) {
+function OrdineRetur({ plan, onAlege, ocupat }: { plan: PlanRetur; onAlege: (cheie: string) => void; ocupat: boolean }) {
   const chei = [START, ...plan.opriri.map((o) => o.cheie), ACASA];
   const min = (i: number) => plan.durate[cheiePereche(chei[i], chei[i + 1])];
   const total = chei.slice(0, -1).reduce((s, _, i) => s + (min(i) ?? 0), 0);
@@ -204,7 +205,10 @@ function OrdineRetur({ plan }: { plan: PlanRetur }) {
         {plan.opriri.map((o, i) => (
           <li key={o.cheie}>
             <strong>{o.adresa}</strong> <span class="muted">· {min(i)} min{i === 0 ? ' de la aeroport' : ' de la precedenta'}</span>
-            {o.aprox && <span class="chip aprox"> ⚠ poziție aproximativă</span>}
+            {o.aprox && <span class="chip aprox"> ⚠ poziție aproximativă</span>}{' '}
+            <button disabled={ocupat} onClick={() => onAlege(o.cheie)}>
+              📍 {o.aprox ? 'Alege poziția' : 'Schimbă poziția'}
+            </button>
           </li>
         ))}
         <li class="muted">Acasă · {min(plan.opriri.length)} min de la ultima</li>
@@ -221,6 +225,7 @@ export function CursaScreen({ id }: { id: string }) {
   const [monedaNoua, setMonedaNoua] = useState<MonedaBilet>('RON');
   const [fotoNoua, setFotoNoua] = useState<File>();
   const [doarNecontactati, setDoarNecontactati] = useState(false);
+  const [alegeRetur, setAlegeRetur] = useState<string | undefined>();
   const { element, calculeaza } = useCerePret();
   const cursa = curse.find((c) => c.id === id);
   if (!cursa) return <Screen title="Cursă" backTo="/"><p class="empty">Cursa nu există.</p></Screen>;
@@ -276,11 +281,21 @@ export function CursaScreen({ id }: { id: string }) {
   const schimbatRetur = !!planRetur && opririRetur.map((o) => o.cheie).sort().join('|') !== planRetur.opriri.map((o) => o.cheie).sort().join('|');
   const numereRetur = new Map(retur.flatMap((r) => { const n = planRetur && !schimbatRetur ? ordineLasare(planRetur, r) : undefined; return n ? [[r.id, n] as [string, number]] : []; }));
 
-  async function calculeazaRetur() {
+  /** Poziția aleasă de șofer pentru o adresă de retur: se ține minte pentru adresa ei și ordinea se recalculează. */
+  async function alegePozitiaRetur(cheie: string, punct: Punct, eticheta?: string) {
+    const oprire = planRetur?.opriri.find((o) => o.cheie === cheie);
+    setAlegeRetur(undefined);
+    if (!oprire) return;
+    const noi = { ...setari, pozitiiAdrese: { ...setari.pozitiiAdrese, [cheieAdresa(oprire.adresa)]: { ...punct, eticheta } } };
+    await saveSetari(noi);
+    await calculeazaRetur(noi);
+  }
+
+  async function calculeazaRetur(setariFolosite = setari) {
     setLucreazaRetur(true);
     setEroareRetur('');
     try {
-      await saveCursa({ ...cursa!, planRetur: await planificaRetur(retur, setari, await incarcaLocalitati(), cursa!.planRetur) });
+      await saveCursa({ ...cursa!, planRetur: await planificaRetur(retur, setariFolosite, await incarcaLocalitati(), cursa!.planRetur) });
     } catch (e) {
       setEroareRetur(e instanceof Error ? e.message : 'Calculul a eșuat.');
     } finally {
@@ -448,13 +463,20 @@ export function CursaScreen({ id }: { id: string }) {
       <Sectiune sens="retur" cursaId={cursa.id} arePrimul={dus.length > 0} titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} numere={numereRetur} />
       {opririRetur.length > 0 && (
         <>
-          <button class="primary" disabled={lucreazaRetur} onClick={calculeazaRetur}>
+          <button class="primary" disabled={lucreazaRetur} onClick={() => void calculeazaRetur()}>
             {lucreazaRetur ? 'Calculez…' : planRetur ? 'Recalculează ordinea de retur' : '🗺 Calculează cea mai rapidă ordine de retur'}
           </button>
           {eroareRetur && <p class="aviz">{eroareRetur}</p>}
           {schimbatRetur && <p class="aviz">Rezervările de retur s-au schimbat. Recalculează ordinea.</p>}
-          {planRetur && !schimbatRetur && <OrdineRetur plan={planRetur} />}
+          {planRetur && !schimbatRetur && <OrdineRetur plan={planRetur} ocupat={lucreazaRetur} onAlege={setAlegeRetur} />}
         </>
+      )}
+      {alegeRetur && planRetur?.opriri.some((o) => o.cheie === alegeRetur) && (
+        <AlegePozitie
+          adresa={planRetur.opriri.find((o) => o.cheie === alegeRetur)!.adresa}
+          onAlege={(p, e) => void alegePozitiaRetur(alegeRetur, p, e)}
+          onClose={() => setAlegeRetur(undefined)}
+        />
       )}
       <ButonCircuitRetur rezervari={retur} plan={planRetur && !schimbatRetur ? planRetur : undefined} />
 

@@ -1,5 +1,7 @@
 import { useRoute } from './router';
 import { useStore } from './store';
+import { useState } from 'preact/hooks';
+import { faraContAles, IntrareScreen } from './screens/Intrare';
 import { ListaCurse } from './screens/ListaCurse';
 import { CursaNoua } from './screens/CursaNoua';
 import { CursaScreen } from './screens/CursaScreen';
@@ -19,10 +21,12 @@ import { BaraLaterala, useEcranLat } from './ui';
 const RUTE_CURSA = /^\/(?:cursa|rezervare|plan|scaneaza|bilet)\/|^\/cursa-noua$/;
 
 export function App() {
-  useStore();
+  const { setari } = useStore();
   useSincronizare();
+  const [faraCont, setFaraCont] = useState(faraContAles());
   const route = useRoute();
   const lat = useEcranLat();
+  if (!setari.contNume && !faraCont) return <IntrareScreen onFaraCont={() => setFaraCont(true)} />;
   if (!lat) return <Ecran route={route} />;
   const cursa = route === '/' || RUTE_CURSA.test(route);
   return (

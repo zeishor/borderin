@@ -3,7 +3,8 @@ import { Acordeon } from '../acordeon';
 import { Fereastra } from '../fereastra';
 import { saveSetari, useStore } from '../store';
 import { Field } from '../ui';
-import { iesiDinCont, intraInCont, sincron, URL_SERVER_IMPLICIT, useStareSincron } from '../sincron';
+import { iesiDinCont, sincron, useStareSincron } from '../sincron';
+import { FormularIntrare } from './Intrare';
 import { sincronizeaza, type StareSincronizare } from '../whatsapp';
 
 const URL_INSTALATOR = 'https://zeishor.github.io/borderin/termux/instaleaza.sh';
@@ -57,11 +58,6 @@ function tokenNou(): string {
 function Cont() {
   const { setari } = useStore();
   const stare = useStareSincron();
-  const [adresa, setAdresa] = useState(URL_SERVER_IMPLICIT);
-  const [utilizator, setUtilizator] = useState('');
-  const [parola, setParola] = useState('');
-  const [eroare, setEroare] = useState<string>();
-  const [lucreaza, setLucreaza] = useState(false);
 
   if (setari.contNume) {
     return (
@@ -89,38 +85,7 @@ function Cont() {
       </>
     );
   }
-  return (
-    <>
-      <p class="muted">
-        Cu un cont, datele tale sunt păstrate pe server și le vezi la fel pe telefon și pe calculator, cu copie de siguranță automată. Contul îl creează
-        administratorul serverului; îți dă numele de intrare și o parolă.
-      </p>
-      <Field label="Adresa serverului">
-        <input value={adresa} onChange={(e) => setAdresa(e.currentTarget.value)} />
-      </Field>
-      <Field label="Nume de intrare">
-        <input autocomplete="username" autocapitalize="none" value={utilizator} onInput={(e) => setUtilizator(e.currentTarget.value)} />
-      </Field>
-      <Field label="Parola">
-        <input type="password" autocomplete="current-password" value={parola} onInput={(e) => setParola(e.currentTarget.value)} />
-      </Field>
-      <button
-        disabled={lucreaza || !utilizator.trim() || !parola}
-        onClick={async () => {
-          setLucreaza(true);
-          setEroare(await intraInCont(adresa, utilizator, parola));
-          setParola('');
-          setLucreaza(false);
-        }}
-      >
-        {lucreaza ? 'Intru…' : 'Intră în cont'}
-      </button>
-      {eroare && <p class="eroare">{eroare}</p>}
-      <p class="muted">
-        Prima sincronizare trimite pe server tot ce ai pe acest dispozitiv și aduce ce există deja în cont. Înainte, e bine să faci un backup (Setări → Backup).
-      </p>
-    </>
-  );
+  return <FormularIntrare />;
 }
 
 /** Fereastra „Automatizări”: cum ajung rezervările și listele dispecerului singure în aplicație, pas cu pas. */

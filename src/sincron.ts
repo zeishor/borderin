@@ -286,19 +286,21 @@ export function useStareSincron(): StareSincron {
 
 export const URL_SERVER_IMPLICIT = 'https://borderin-0489.duckdns.org';
 
-/** Intră în cont: serverul dă un token pentru acest dispozitiv, pe care aplicația îl folosește și pentru mesajele WhatsApp. */
-export async function intraInCont(adresa: string, utilizator: string, parola: string): Promise<string | undefined> {
+/** Intră în cont sau își creează unul (cu cod de invitație): serverul dă un token pentru acest dispozitiv, folosit și pentru mesajele WhatsApp. */
+export async function intraInCont(adresa: string, utilizator: string, parola: string, cod?: string): Promise<string | undefined> {
   const url = (adresa || URL_SERVER_IMPLICIT).trim().replace(/\/$/, '');
   if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(url)) return 'Adresa serverului trebuie să înceapă cu https://.';
   try {
-    const r = await fetch(`${url}/login`, {
+    const r = await fetch(`${url}${cod ? '/inregistrare' : '/login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ utilizator, parola, dispozitiv: navigator.userAgent.slice(0, 50) }),
+      body: JSON.stringify({ utilizator, parola, cod, dispozitiv: navigator.userAgent.slice(0, 50) }),
       signal: AbortSignal.timeout(15_000),
     });
     if (r.status === 401) return 'Nume sau parolă greșite.';
+    if (r.status === 403) return 'Cod de invitație greșit sau expirat.';
     if (r.status === 429) return 'Prea multe încercări. Așteaptă un minut.';
+    if (r.status === 400) return ((await r.json().catch(() => ({}))) as { eroare?: string }).eroare ?? 'Date invalide.';
     if (!r.ok) return `Serverul a răspuns ${r.status}.`;
     const { token } = (await r.json()) as { token: string };
     await saveSetari({ ...getState().setari, waUrl: url, waToken: token, contNume: utilizator.trim().toLowerCase() });

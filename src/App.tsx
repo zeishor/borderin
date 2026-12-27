@@ -13,11 +13,38 @@ import { DecontIstoric } from './screens/DecontIstoric';
 import { DecontLuna } from './screens/DecontLuna';
 import { DesemnariScreen } from './screens/DesemnariScreen';
 import { useSincronizare } from './whatsapp';
+import { BaraLaterala, useEcranLat } from './ui';
+
+/** Rutele care țin de o cursă: pe ecran lat stau lângă lista curselor. */
+const RUTE_CURSA = /^\/(?:cursa|rezervare|plan|scaneaza|bilet)\/|^\/cursa-noua$/;
 
 export function App() {
   useStore();
   useSincronizare();
   const route = useRoute();
+  const lat = useEcranLat();
+  if (!lat) return <Ecran route={route} />;
+  const cursa = route === '/' || RUTE_CURSA.test(route);
+  return (
+    <div class="pc">
+      <BaraLaterala />
+      {cursa ? (
+        <div class="pc-doua">
+          <div class="pc-lista">
+            <ListaCurse />
+          </div>
+          <div class="pc-detaliu">{route === '/' ? <p class="empty">Alege o cursă din listă.</p> : <Ecran route={route} />}</div>
+        </div>
+      ) : (
+        <div class="pc-un">
+          <Ecran route={route} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Ecran({ route }: { route: string }) {
 
   if (route === '/cursa-noua') return <CursaNoua />;
   if (route === '/desemnari') return <DesemnariScreen />;

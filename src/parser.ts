@@ -154,7 +154,9 @@ function extrageTelefoane(celula: string): Telefon[] {
 
 /** Numere de telefon oriunde într-un text liber (observații). */
 function telefoaneDinText(text: string): Telefon[] {
-  const gasite = text.match(/(?:\+|00)\d[\d\s]{7,15}\d|\b0\d{2,3}[\s.]?\d{3}[\s.]?\d{3,4}\b/g) ?? [];
+  // O dată ISO („2026-12-28") lipită după telefon nu face parte din număr.
+  const faraDate = text.replace(/(?<![\d-])(?:19|20)\d{2}-\d{1,2}-\d{1,2}(?![\d-])/g, ' ~ ');
+  const gasite = faraDate.match(/(?:\+|00)\d[\d\s]{7,15}\d|\b0\d{2,3}[\s.]?\d{3}[\s.]?\d{3,4}\b/g) ?? [];
   return gasite.filter((g) => cifre(g) >= 9).map((g) => ({ numar: g.trim().replace(/\s+/g, ' ') }));
 }
 

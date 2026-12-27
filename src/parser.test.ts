@@ -657,3 +657,10 @@ describe('mesaj liber cu ora preluării', () => {
     expect(r.telefoane[0].numar).toBe('+40700000001');
   });
 });
+
+describe('telefon urmat de dată', () => {
+  it('data ISO lipită după telefon nu intră în număr', () => {
+    const r = parseMesaje('Ana Test - +40700000001 2026-12-28 Budapesta-Timisoara 2 adulti 18:10 Catania pentru Lovrin 200 EURO', '2026-12-27').rezervari[0];
+    expect(r.telefoane.map((t) => t.numar)).toEqual(['+40700000001']);
+  });
+});

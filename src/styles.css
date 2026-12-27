@@ -478,3 +478,44 @@ button.wa, .actiuni button.wa {
 .cod-copiabil { display: flex; align-items: stretch; gap: 8px; margin: 8px 0; }
 .cod-copiabil code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: .8rem; word-break: break-all; user-select: all; display: flex; align-items: center; }
 .cod-copiabil .copiaza { flex: none; white-space: nowrap; padding: 0 12px; font-size: .85rem; }
+
+/* PC: bară laterală, lista curselor lângă detaliu (pe telefon rămâne coloana îngustă cu bara de jos). */
+@media (min-width: 1100px) {
+  .pc { display: grid; grid-template-columns: 210px 1fr; min-height: 100vh; }
+  .lateral {
+    position: sticky; top: 0; height: 100vh; padding: 20px 14px; background: var(--surface);
+    border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 18px;
+  }
+  .lateral-marca { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; padding: 0 6px; }
+  .lateral nav { display: flex; flex-direction: column; gap: 4px; }
+  .lateral-tab {
+    display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 12px;
+    padding: 10px 12px; font-size: .95rem; font-weight: 600; color: var(--muted); text-align: left; min-height: 44px;
+  }
+  .lateral-tab:hover { background: var(--accent-soft); }
+  .lateral-tab.activ { background: var(--accent-soft); color: var(--accent); }
+  .pc .screen { max-width: none; margin: 0; padding-bottom: 48px; }
+  .pc .screen.cu-taburi { padding-bottom: 48px; }
+  .pc .screen > .taburi { display: none; }
+  .pc-un { min-width: 0; }
+  .pc-un .screen { max-width: 980px; margin: 0 auto; }
+  .pc-doua { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); height: 100vh; min-width: 0; }
+  .pc-lista, .pc-detaliu { overflow-y: auto; min-width: 0; }
+  .pc-lista { border-right: 1px solid var(--line); }
+  .pc-detaliu .screen { max-width: 860px; margin: 0 auto; }
+  .pc-detaliu > .empty { margin-top: 30vh; }
+  /* Pe PC antetele sunt simple, plate, cu linie dedesubt (nu bara rotunjită cu degrade de pe telefon). Sigla e în bara laterală. */
+  .pc .bar, .pc .bar.banner {
+    min-height: 0; padding: 16px 24px 12px; margin-bottom: 16px; border-radius: 0; box-shadow: none;
+    background: var(--bg); color: var(--text); border-bottom: 1px solid var(--line);
+  }
+  .pc .bar h1 { margin: 0; font-size: 1.2rem; }
+  .pc .bar .logo { display: none; }
+  .pc .bar button.icon { color: var(--muted); }
+  .pc .bar .bar-action, .pc .bar.banner .bar-action { position: static; }
+  .pc h1.ascuns { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+  .pc main { padding: 0 24px; }
+  /* Camera nu e practică pe PC: scanarea și pozele cu camera rămân doar pe telefon. */
+  .pc .doar-telefon { display: none !important; }
+  .card.trip.selectata { outline: 2px solid var(--accent); outline-offset: -2px; }
+}

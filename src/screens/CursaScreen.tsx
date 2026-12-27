@@ -617,7 +617,7 @@ export function CursaScreen({ id }: { id: string }) {
           <option value="EUR">€</option>
           <option value="HUF">Ft</option>
         </select>
-        <label class="btn">
+        <label class="btn doar-telefon">
           {fotoNoua ? '📷 ✓' : '📷'}
           <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => setFotoNoua(e.currentTarget.files?.[0] ?? undefined)} />
         </label>
@@ -636,11 +636,11 @@ export function CursaScreen({ id }: { id: string }) {
           </span>
         </button>
       ))}
-      <button class="primary" onClick={() => go(`/scaneaza/${id}`)}>
+      <button class="primary doar-telefon" onClick={() => go(`/scaneaza/${id}`)}>
         Scanează bilet (automat)
       </button>
       <div class="row">
-        <label class="btn grow">
+        <label class="btn grow doar-telefon">
           Fă poză biletului
           <input type="file" accept="image/*" capture="environment" hidden onChange={scaneaza} />
         </label>

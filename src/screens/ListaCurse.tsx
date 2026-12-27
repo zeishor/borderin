@@ -1,4 +1,4 @@
-import { go } from '../router';
+import { go, useRoute } from '../router';
 import { useEffect, useState } from 'preact/hooks';
 import { useStore } from '../store';
 import { ETICHETE_STARE, interval, stari } from '../stare';
@@ -9,11 +9,13 @@ import { necontactati } from '../contact';
 import { Acordeon, numeLuna } from '../acordeon';
 import { seteazaTextPartajat } from '../partajat';
 import { uita, useRezervariNoi } from '../whatsapp';
-import { Screen } from '../ui';
+import { Screen, useEcranLat } from '../ui';
 import { traseu } from '../traseu';
 
 export function ListaCurse() {
   const { curse, rezervari, masini, setari, bilete, deconturi, cheltuieli } = useStore();
+  const rutaCurenta = useRoute();
+  const lat = useEcranLat();
   const [acum, setAcum] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setAcum(Date.now()), 60_000);
@@ -62,7 +64,7 @@ export function ListaCurse() {
       const st = stare.get(c.id) ?? 'viitoare';
       const an = analizaCursa(c, { rezervari: ale, bilete, deconturi, masini, setari, curse, cheltuieli });
       return (
-        <button key={c.id} class={`card trip st-${st}${an.decontata ? ' decontata' : ''}${an.deDecontat ? ' de-decontat' : ''}`} onClick={() => go(`/cursa/${c.id}`)}>
+        <button key={c.id} class={`card trip st-${st}${rutaCurenta === `/cursa/${c.id}` ? ' selectata' : ''}${an.decontata ? ' decontata' : ''}${an.deDecontat ? ' de-decontat' : ''}`} onClick={() => go(`/cursa/${c.id}`)}>
           <span class="trip-cap">
             <strong class="trip-titlu">{titluCursa(c)}</strong>
             <span class={`stare-eticheta st-${st}`}>{ETICHETE_STARE[st]}</span>
@@ -122,7 +124,7 @@ export function ListaCurse() {
   );
 
   return (
-    <Screen title="Borderin" tabs banner>
+    <Screen title={lat ? 'Curse' : 'Borderin'} tabs banner>
       {noi.length > 0 && (
         <div class="amintire">
           <span class="grow">

@@ -21,7 +21,7 @@ function AlegePoza(props: { clasa: string; text: string; galerie?: boolean; onPo
     }
   }
   return (
-    <label class={props.clasa}>
+    <label class={props.galerie ? props.clasa : `${props.clasa} doar-telefon`}>
       {props.text}
       <input type="file" accept="image/*" capture={props.galerie ? undefined : 'environment'} hidden onChange={ales} />
     </label>

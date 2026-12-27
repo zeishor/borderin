@@ -643,3 +643,17 @@ describe('variante de mesaj', () => {
     expect(r.pasageri).toBe(4);
   });
 });
+
+describe('mesaj liber cu ora preluării', () => {
+  it('„dec 8.00 prel ora 3.30 adresă / Nume, 40/220 Tlf …"', () => {
+    const r = parseMesaje('Mâine dec 8.00 prel ora 3.30 Arad, str Exemplu nr 2 / Daniel, 40/220 Tlf   +40700000001', '2026-12-27').rezervari[0];
+    expect(r.data).toBe('2026-12-28');
+    expect(r.directie).toBe('dus');
+    expect(r.ora).toBe('08:00');
+    expect(r.nume).toBe('Daniel');
+    expect(r.preluare).toBe('Arad, str Exemplu nr 2');
+    expect(r.observatii).toBe('Preluare la 03:30');
+    expect(r.plata).toMatchObject({ suma: 40, moneda: 'EUR', notaPret: '40/220' });
+    expect(r.telefoane[0].numar).toBe('+40700000001');
+  });
+});

@@ -804,6 +804,27 @@ function numeLiber(inainte: string): string {
 }
 
 /**
+ * „… prel ora 3.30 Arad, str Suceava nr 2 / Daniel, 40/220 Tlf …": ora preluării, apoi adresa, „/", numele, prețul în euro/lei.
+ * Orice parte lipsă rămâne nedefinită.
+ */
+function parsePreluareLiber(principal: string): { oraPreluare: string; adresa?: string; nume?: string; plata?: Plata } | undefined {
+  const m = principal.match(/(?<!\p{L})prel(?:uare|\.)?\s*(?:ora\s*)?(\d{1,2})[.:;](\d{2})(?!\d)\s*(.*)/isu);
+  if (!m) return undefined;
+  const oraPreluare = normOra(m[1], m[2]);
+  // Fără telefon și fără „tlf" la coadă.
+  const dupa = m[3].replace(/(?:(?:tlf|tel|telefon)[\s.:]*)?(?:\+|00)?\d[\d\s().-]{8,}$/iu, '').replace(/(?<!\p{L})(?:tlf|tel|telefon)[\s.:]*$/iu, '').trim();
+  const [inainte, ...dupaSlash] = dupa.split(/\s+\/\s+|\s*\/\s+(?=\p{Lu})/u);
+  const adresa = curataAdresa(inainte.replace(/[\s,;]+$/, '')) || undefined;
+  const ddupa = dupaSlash.join(' / ');
+  const nume = ddupa.match(/^\s*(\p{Lu}[\p{L}-]+(?:\s+\p{Lu}[\p{L}-]+)?)/u)?.[1];
+  // „40/220": euro/lei (lei ≈ 4,5–5,5 × euro).
+  const pret = dupa.match(/(?<![\d.])(\d{2,3})\s*\/\s*(\d{3,4})(?![\d.])/);
+  const raport = pret ? Number(pret[2]) / Number(pret[1]) : 0;
+  const plata: Plata | undefined = pret && raport >= 4 && raport <= 6 ? { stare: 'de_incasat', suma: Number(pret[1]), moneda: 'EUR', notaPret: pret[0] } : undefined;
+  return { oraPreluare, adresa, nume, plata };
+}
+
+/**
  * Rezervare din text liber (fără coloane), eventual lipită din mai multe mesaje: primul rând descrie
  * rezervarea, următoarele pot fi plata, ruta, adresa sau telefonul.
  */
@@ -864,8 +885,16 @@ function parseLiber(text: string, trimis: string): RezervareExtrasa | undefined 
   const compact = parseCompact(principal);
   if (compact && partePlata) delete compact.plata;
 
+  // „prel ora 3.30 …": preluarea are ora ei; ora de la „dec"/„ate" rămâne a zborului.
+  const prel = !compact ? parsePreluareLiber(principal) : undefined;
+  if (prel) {
+    if (directie === 'retur') lasare ??= prel.adresa;
+    else preluare ??= prel.adresa;
+    if (prel.plata && !partePlata) plata = prel.plata;
+  }
+
   return {
-    nume: numeLiber(idxTel >= 0 ? principal.slice(0, idxTel) : principal),
+    nume: prel?.nume ?? numeLiber(idxTel >= 0 ? principal.slice(0, idxTel) : principal),
     telefoane: tel,
     pasageri: pax ? Number(pax[1]) : (numarCategorii(text) ?? 1),
     ora,
@@ -874,7 +903,7 @@ function parseLiber(text: string, trimis: string): RezervareExtrasa | undefined 
     preluare,
     lasare,
     // Când rezervarea e înțeleasă, textul rămâne doar la „mesajul original".
-    observatii: ruta || oraZbor ? undefined : text,
+    observatii: prel && oraZbor ? `Preluare la ${prel.oraPreluare}` : ruta || oraZbor ? undefined : text,
     textOriginal: text,
     data: dataDinText(oraZbor ? principal.replace(oraZbor[0], ' ') : principal, trimis),
     directie,

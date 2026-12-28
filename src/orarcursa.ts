@@ -28,7 +28,7 @@ type SetariOrar = Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePre
 export function orarCursa(cursa: Cursa, rezervari: Rezervare[], setari: SetariOrar): OrarCursa {
   const plan = cursa.plan;
   // Zborul cel mai devreme, în ora României.
-  const dinRezervari = oreZbor(rezervari);
+  const dinRezervari = oreZbor(rezervari, setari.oreInainteZbor);
   const zborScris = dinRezervari.length === 0 && !!plan?.zbor;
   const zboruri = zborScris ? [inMinute(plan!.zbor!)] : dinRezervari;
   const fus = IN_UNGARIA.test(norm(cursa.destinatie)) ? setari.diferentaFusOre * 60 : 0;

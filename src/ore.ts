@@ -14,9 +14,29 @@ function hhmm(min: number): string {
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 }
 
-/** Orele de decolare (minute) din rezervările de dus: ora din mesajele de dus e mereu a zborului. */
-export function oreZbor(rezervari: Rezervare[]): number[] {
-  return rezervari.filter((r) => r.directie === 'dus' && r.ora).map((r) => minute(r.ora!));
+const SEMN_AEROPORT = /aeroport|airport|\bbud\b|ferihegy|liszt/;
+const SEMN_ADRESA = /hotel|hostel|motel|pensiun|apart|airbnb|szallo|szall|\bresort\b|\butca\b|\bstr\b|\bstrada\b|\bbd\b|bulevard|\bcalea\b|\bpiata\b|\bter\b|\bkorut\b|\bnr\b/;
+const CIFRA = /\d/;
+
+/**
+ * La dus, ora din mesaj e a zborului doar dacă pasagerul merge la aeroport. Dacă îl lași la un hotel sau la o adresă
+ * (în lăsare sau în observații: „vrea să ajungă la hotel la 12”), ora e ora la care trebuie să ajungă acolo, nu un zbor.
+ */
+export function esteZbor(r: Pick<Rezervare, 'directie' | 'lasare' | 'observatii'>): boolean {
+  if (r.directie !== 'dus') return true;
+  const lasare = norm(r.lasare ?? '');
+  if (SEMN_AEROPORT.test(lasare)) return true;
+  return !(SEMN_ADRESA.test(lasare) || CIFRA.test(lasare) || SEMN_ADRESA.test(norm(r.observatii ?? '')));
+}
+
+/**
+ * Orele (minute) după care se socotește plecarea din Timișoara, din rezervările de dus: ora decolării la cine merge la aeroport.
+ * Cine merge la hotel sau la o adresă cu ora de sosire: ora + orele dinainte de zbor, ca ajungi la el la ora cerută, nu cu ore înainte.
+ */
+export function oreZbor(rezervari: Rezervare[], oreInainteZbor = 0): number[] {
+  return rezervari
+    .filter((r) => r.directie === 'dus' && r.ora)
+    .map((r) => minute(r.ora!) + (esteZbor(r) ? 0 : Math.round(oreInainteZbor * 60)));
 }
 
 /**
@@ -26,7 +46,7 @@ export function oreZbor(rezervari: Rezervare[]): number[] {
  * La dus, ora din mesaj e mereu ora decolării; la retur, ora e a preluării.
  */
 export function oreSugerate(rezervari: Rezervare[], setari: SetariOre, destinatie = ''): { plecare?: string; retur?: string } {
-  const zboruri = oreZbor(rezervari);
+  const zboruri = oreZbor(rezervari, setari.oreInainteZbor);
   const preluari = rezervari.filter((r) => r.directie === 'retur' && r.ora).map((r) => minute(r.ora!));
   const rezultat: { plecare?: string; retur?: string } = {};
   if (zboruri.length) {

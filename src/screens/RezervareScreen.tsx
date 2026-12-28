@@ -5,6 +5,7 @@ import { Contact } from '../contactbuton';
 import { Incasare } from '../incasare';
 import { Field, Screen } from '../ui';
 import { linkZbor } from '../zbor';
+import { esteZbor } from '../ore';
 import { adreseDinText, textDinAdrese } from '../adrese';
 import { NavButoane } from '../navbuton';
 import type { Directie, Moneda, Plata, Rezervare, StarePlata, Telefon } from '../types';
@@ -46,7 +47,7 @@ export function RezervareScreen({ id }: { id: string }) {
         <Field label="Pasageri">
           <input type="number" min={1} value={r.pasageri} onInput={(e) => set({ pasageri: Number(e.currentTarget.value) || 1 })} />
         </Field>
-        <Field label="Ora">
+        <Field label={r.directie === 'dus' && !esteZbor(r) ? 'Ora (sosire la adresă, nu zbor)' : 'Ora'}>
           <input type="time" value={r.ora ?? ''} onInput={(e) => set({ ora: e.currentTarget.value || undefined })} />
         </Field>
         <Field label={r.zborIncert ? 'Cod zbor (PROBABIL, găsit automat: verifică-l)' : r.zborDedus ? 'Cod zbor (găsit automat după oraș și oră)' : 'Cod zbor'}>

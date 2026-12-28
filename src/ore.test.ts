@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { oreSugerate, plecarePentruAterizare } from './ore';
+import { esteZbor, oreSugerate, oreZbor, plecarePentruAterizare } from './ore';
 import { rezervareNoua } from './importa';
 import { parseMesaje } from './parser';
 
@@ -62,5 +62,23 @@ describe('plecarea pentru o cursă doar cu retur', () => {
     const r = parseMesaje(['retur maine \t16-11-26\t', '10:30 FR0000 ', 'ION EXEMPLU\t+39 340 000 0099\t', 'Budapesta – Timisoara', 'achita 40 euro'].join('\n'));
     expect(r.rezervari.every((x) => x.directie === 'retur')).toBe(true);
     expect(plecarePentruAterizare(r.rezervari.map((x) => ({ directie: x.directie ?? 'dus', ora: x.ora })), setari2, r.destinatie ?? 'Budapesta')).toEqual({ ora: '08:30', aterizare: '10:30', ziPrecedenta: false });
+  });
+});
+
+describe('dus la hotel sau la o adresă nu e zbor', () => {
+  const dus = (extra: object) => rezervareNoua('c', { directie: 'dus', ora: '12:00', ...extra });
+  it('recunoaște zborul și adresa', () => {
+    expect(esteZbor(dus({ lasare: 'Aeroport Budapesta' }))).toBe(true);
+    expect(esteZbor(dus({ lasare: undefined }))).toBe(true);
+    expect(esteZbor(dus({ lasare: 'Budapesta', observatii: '2 Pax' }))).toBe(true);
+    expect(esteZbor(dus({ lasare: 'Hotel Exemplu, Budapesta' }))).toBe(false);
+    expect(esteZbor(dus({ lasare: 'Exemplu utca 12' }))).toBe(false);
+    expect(esteZbor(dus({ lasare: 'Budapesta', observatii: 'Ar dori să ajungă la hotel la ora 12:00' }))).toBe(false);
+    expect(esteZbor(dus({ lasare: 'Aeroport Budapesta', observatii: 'hotel după' }))).toBe(true);
+    expect(esteZbor(rezervareNoua('c', { directie: 'retur', lasare: 'Hotel X' }))).toBe(true);
+  });
+  it('ora de la hotel nu are orele dinainte de zbor', () => {
+    // zbor 14:20 și hotel la 12:00: hotelul cere plecarea ca la un zbor de 14:00 (12:00 + 2 h), deci zborul de 14:00 e cel mai devreme
+    expect(oreZbor([dus({ lasare: 'Aeroport Budapesta', ora: '14:20' }), dus({ lasare: 'Hotel Exemplu' })], 2)).toEqual([14 * 60 + 20, 14 * 60]);
   });
 });

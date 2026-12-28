@@ -62,7 +62,7 @@ describe('zboruri de urmărit', () => {
 
   it('culoarea și minutele chipului', () => {
     const baza = { id: 'x', plecat: true, sursa: 'Test' } as const;
-    const stare = (extra: object) => stareChipZbor({ ...baza, status: 'in-zbor', ...extra } as never);
+    const stare = (extra: object) => stareChipZbor({ ...baza, status: 'in-zbor', ...extra } as never, Date.parse('2026-12-20T06:00:00Z'));
     expect(stare({ estimat: '2026-12-20T07:45', intarziere: 20 })).toMatchObject({ clasa: 'rosu', delta: '+20' });
     expect(stare({ estimat: '2026-12-20T07:34', intarziere: 9 })).toMatchObject({ clasa: 'verde', delta: '+9' });
     expect(stare({ estimat: '2026-12-20T07:20', intarziere: -5 })).toMatchObject({ clasa: 'verde', delta: '−5' });
@@ -75,6 +75,17 @@ describe('zboruri de urmărit', () => {
     expect(stare({ estimat: undefined, intarziere: undefined }).clasa).toBe('gri');
     expect(stare({ status: 'anulat' })).toMatchObject({ clasa: 'rosu', delta: 'anulat' });
     expect(stareChipZbor(undefined).clasa).toBe('gri');
+  });
+
+  it('estimarea a trecut și avionul nu e confirmat aterizat (ex. deviat): chip roșu „neconfirmat”', () => {
+    const i = { id: 'x', plecat: true, sursa: 'Test', status: 'programat', estimat: '2026-12-28 08:59', intarziere: -11 } as never;
+    // 08:59 Budapesta = 07:59 UTC
+    expect(stareChipZbor(i, Date.parse('2026-12-28T07:55:00Z'))).toMatchObject({ clasa: 'verde', delta: '−11' });
+    expect(stareChipZbor(i, Date.parse('2026-12-28T08:08:00Z'))).toMatchObject({ clasa: 'verde' });
+    const trecut = stareChipZbor(i, Date.parse('2026-12-28T08:20:00Z'));
+    expect(trecut).toMatchObject({ clasa: 'rosu', delta: 'neconfirmat' });
+    expect(trecut.titlu).toContain('08:59');
+    expect(stareChipZbor({ ...(i as object), status: 'aterizat' } as never, Date.parse('2026-12-28T08:20:00Z')).clasa).toBe('verde');
   });
 });
 

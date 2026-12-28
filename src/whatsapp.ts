@@ -236,15 +236,23 @@ export function infoZborRezervare(r: Rezervare): InfoZbor | undefined {
 /** Cât de multă întârziere (minute) trece de „la timp”: sub prag chipul rămâne verde. */
 export const PRAG_INTARZIERE_MIN = 10;
 
+/** Orele zborurilor sunt cele locale ale aeroportului de retur (Budapesta); le comparăm ca text cu ora Budapestei de acum, minus 10 minute. */
+function estimareDepasita(estimat: string, acum: number): boolean {
+  const budapesta = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest', dateStyle: 'short', timeStyle: 'short' }).format(new Date(acum - 10 * 60_000));
+  return estimat.replace(' ', 'T') < budapesta.replace(' ', 'T');
+}
+
 /**
  * Cum arată chipul cu codul de zbor: gri fără date (n-avem estimare), verde la timp sau mai devreme,
  * roșu la întârziere de cel puțin 10 minute, anulat sau deviat. `delta` e „+20” sau „−5”, doar când diferă de 0.
  */
-export function stareChipZbor(i: InfoZbor | undefined): { clasa: 'gri' | 'verde' | 'rosu'; delta?: string; titlu: string } {
+export function stareChipZbor(i: InfoZbor | undefined, acum: number = Date.now()): { clasa: 'gri' | 'verde' | 'rosu'; delta?: string; titlu: string } {
   if (!i) return { clasa: 'gri', titlu: 'Fără date despre zbor' };
   if (i.status === 'anulat' || i.status === 'deviat' || i.status === 'incident') return { clasa: 'rosu', delta: i.status === 'anulat' ? 'anulat' : i.status === 'deviat' ? 'deviat' : undefined, titlu: `Zbor ${i.status} · ${i.sursa}` };
   if (!i.estimat || i.intarziere == null) return { clasa: 'gri', titlu: i.plecat ? 'Fără estimare încă' : 'Încă nu a plecat, fără estimare' };
   const ora = i.estimat.slice(11, 16);
+  // Estimarea a trecut de peste 10 minute și avionul nu e confirmat aterizat (poate a fost deviat): nu mai spunem „aterizează”.
+  if (i.status !== 'aterizat' && estimareDepasita(i.estimat, acum)) return { clasa: 'rosu', delta: 'neconfirmat', titlu: `Estimarea ${ora} a trecut, aterizarea nu e confirmată · ${i.sursa}` };
   const delta = i.intarziere === 0 ? undefined : i.intarziere > 0 ? `+${i.intarziere}` : `−${-i.intarziere}`;
   const verb = i.status === 'aterizat' ? 'Aterizat' : i.plecat ? 'Aterizează' : 'Estimare înainte de decolare:';
   return { clasa: i.intarziere >= PRAG_INTARZIERE_MIN ? 'rosu' : 'verde', delta, titlu: `${verb} ${ora}${delta ? ` (${delta} min)` : ''} · ${i.sursa}` };

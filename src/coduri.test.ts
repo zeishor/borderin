@@ -45,7 +45,7 @@ describe('codurile găsite de script ajung pe rezervare', () => {
   it('ultima stare păstrată pe rezervare colorează chipul și când scriptul nu mai trimite nimic', () => {
     const info = { id: 'FR8261|2026-12-20', status: 'aterizat', plecat: true, programat: '2026-12-20T22:50', estimat: '2026-12-20T22:55', intarziere: 5, sursa: 'AeroDataBox' };
     const r = { id: 'roma', cursaId: 'c1', directie: 'retur', ora: '22:50', zbor: 'FR8261', zborInfo: info } as never;
-    expect(stareChipZbor(infoZborRezervare(r))).toMatchObject({ clasa: 'verde', delta: '+5' });
+    expect(stareChipZbor(infoZborRezervare(r), Date.parse('2026-12-20T22:00:00Z'))).toMatchObject({ clasa: 'verde', delta: '+5' });
     // un cod schimbat între timp nu mai folosește starea veche
     expect(infoZborRezervare({ ...(r as object), zbor: 'W62344' } as never)).toBeUndefined();
   });

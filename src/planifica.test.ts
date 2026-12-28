@@ -155,3 +155,23 @@ describe('punctul de plecare', () => {
     expect(oprit.start).not.toEqual({ lat: 45.9, lon: 21.5 });
   });
 });
+
+describe('planul cu adresă de destinație (hotel)', () => {
+  it('fără servicii de rute: hotelul intră în plan, în matrice și în orar, înainte sau după aeroport', async () => {
+    vi.unstubAllGlobals();
+    const l = (nume: string, lat: number, lon: number) => ({ nume, ascii: nume, judet: '', lat, lon, pop: 1 });
+    const baza = [l('Timisoara', 45.75, 21.23), l('Nadlac', 46.17, 20.75)];
+    const rezervari = [
+      { directie: 'dus', ora: '18:00', zbor: 'FR1', preluare: 'Timisoara', lasare: 'Aeroport Budapesta', pasageri: 1, nume: 'A', telefoane: [] },
+      { directie: 'dus', ora: '12:00', preluare: 'Timisoara', lasare: 'Hotel Exemplu, Budapesta', pasageri: 1, nume: 'B', telefoane: [] },
+    ] as unknown as Rezervare[];
+    const setariFaraChei = { ...setari, tomtomCheie: '' };
+    const p = await planifica(rezervari, setariFaraChei, baza, undefined, { id: 'c', data: '2030-01-15', destinatie: 'Budapesta' } as unknown as Cursa);
+    expect(p.destinatii).toHaveLength(1);
+    expect(p.destinatii![0]).toMatchObject({ adresa: 'Hotel Exemplu, Budapesta', ora: '12:00', aprox: true });
+    const h = p.destinatii![0].cheie;
+    expect(p.durate[cheiePereche(GRANITA, h)]).toBeGreaterThan(0);
+    expect(p.durate[cheiePereche(h, AEROPORT)]).toBeGreaterThan(0);
+    expect(p.durate[cheiePereche(AEROPORT, h)]).toBeGreaterThan(0);
+  });
+});

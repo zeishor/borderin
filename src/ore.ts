@@ -39,6 +39,11 @@ export function oreZbor(rezervari: Rezervare[], oreInainteZbor = 0): number[] {
     .map((r) => minute(r.ora!) + (esteZbor(r) ? 0 : Math.round(oreInainteZbor * 60)));
 }
 
+/** Orele de decolare (minute) doar de la cine merge la aeroport; adresele de destinație (hotel) se tratează separat în plan. */
+export function oreZboruriAeroport(rezervari: Rezervare[]): number[] {
+  return rezervari.filter((r) => r.directie === 'dus' && r.ora && esteZbor(r)).map((r) => minute(r.ora!));
+}
+
 /**
  * Ore propuse din rezervări, când dispecerul nu le-a scris:
  * - plecare din Timișoara = cel mai devreme zbor (la dus) + diferența de fus (Ungaria) − orele dinainte de zbor − drumul, rotunjit în jos la 30 de minute;

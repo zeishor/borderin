@@ -5,7 +5,7 @@ import { orarCursa } from './orarcursa';
 import { pozitiaCurenta } from './pozitie';
 import { rute, type Rute } from './rutare';
 import {
-  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, cheieAdresa, centruLocalitate, cheiePereche, coordonateDin, estimeaza, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
+  ACASA, AEROPORT, AEROPORT_BUD, GRANITA, START, cheieAdresa, centruLocalitate, cheiePereche, coordonateDin, destinatiiActuale, estimeaza, lantDupaGranita, interogari, localitateDin, opririDinRezervari, ordineOptima, stradaSiNumar,
 } from './ruta';
 import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Setari } from './types';
 
@@ -64,6 +64,27 @@ async function localizeaza(
   return { punct: { lat: punct.lat, lon: punct.lon }, aprox: true, gasit: gasit?.eticheta };
 }
 
+const CENTRU_BUDAPESTA: Punct = { lat: 47.4979, lon: 19.0402 };
+
+/** Punctul unei adrese din Ungaria (hotel, adresă de destinație): căutată în Budapesta; fără rezultat, centrul Budapestei, marcat aproximativ. */
+async function localizeazaUngaria(
+  adresa: string,
+  serviciu: Serviciu | undefined,
+  memorate?: Setari['pozitiiAdrese'],
+): Promise<{ punct: Punct; aprox: boolean; gasit?: string; ales?: boolean }> {
+  const aleasa = memorate?.[cheieAdresa(adresa)];
+  if (aleasa) return { punct: { lat: aleasa.lat, lon: aleasa.lon }, aprox: false, gasit: aleasa.eticheta, ales: true };
+  const coordonate = coordonateDin(adresa);
+  if (coordonate) return { punct: coordonate, aprox: false, gasit: 'Coordonate din adresă' };
+  const { strada } = stradaSiNumar(adresa, 'Budapest');
+  const gasit = serviciu ? await serviciu.cautaAdresa(interogari(adresa, 'Budapest'), 'Budapest', strada || adresa).catch(() => undefined) : undefined;
+  // Un rezultat departe de Budapesta e o confuzie de nume.
+  const bun = gasit && distantaKm(gasit, CENTRU_BUDAPESTA) <= 60 ? gasit : undefined;
+  if (bun?.precis) return { punct: { lat: bun.lat, lon: bun.lon }, aprox: false, gasit: bun.eticheta };
+  const punct = bun ?? CENTRU_BUDAPESTA;
+  return { punct: { lat: punct.lat, lon: punct.lon }, aprox: true, gasit: bun?.eticheta };
+}
+
 /**
  * Fără cheie, duratele sunt estimate din distanțe. Corecțiile scrise de șofer și ora de ieșire se păstrează.
  * Adresele găsite deja nu se mai caută.
@@ -85,15 +106,22 @@ export async function planifica(
     else opriri.push({ ...o, ...(await localizeaza(o.adresa, serviciu, baza, setari.pozitiiAdrese)) });
   }
   if (!opriri.length) throw new Error('Nicio rezervare de dus cu adresă de preluare.');
+  // Adresele de destinație (hotel în loc de aeroport): se caută în Budapesta.
+  const destinatii: OprirePlan[] = [];
+  for (const o of destinatiiActuale({ sosiri: vechi?.sosiri }, rezervari)) {
+    const stiuta = pastrez ? vechi?.destinatii?.find((x) => x.cheie === o.cheie) : undefined;
+    if (!setari.pozitiiAdrese?.[o.cheie] && stiuta?.punct && !stiuta.aprox) destinatii.push({ ...o, punct: stiuta.punct, aprox: false, gasit: stiuta.gasit });
+    else destinatii.push({ ...o, ...(await localizeazaUngaria(o.adresa, serviciu, setari.pozitiiAdrese)) });
+  }
 
   const start = await punctPornire(setari, serviciu, baza);
   const granita = await localizeaza(setari.punctGranita || 'Nadlac', serviciu, baza);
-  const chei = [START, ...opriri.map((o) => o.cheie), GRANITA, AEROPORT];
-  const puncte = [start.punct, ...opriri.map((o) => o.punct!), granita.punct, AEROPORT_BUD];
+  const chei = [START, ...opriri.map((o) => o.cheie), GRANITA, AEROPORT, ...destinatii.map((o) => o.cheie)];
+  const puncte = [start.punct, ...opriri.map((o) => o.punct!), granita.punct, AEROPORT_BUD, ...destinatii.map((o) => o.punct!)];
   const m = serviciu ? await serviciu.matrice(puncte).catch(() => undefined) : undefined;
 
-  // Plecarea sau o preluare cu poziție nesigură.
-  const nesigur = [start.aprox, ...opriri.map((o) => !!o.aprox), false, false];
+  // Plecarea, o preluare sau o destinație cu poziție nesigură.
+  const nesigur = [start.aprox, ...opriri.map((o) => !!o.aprox), false, false, ...destinatii.map((o) => !!o.aprox)];
   const construiesteDurate = (matrita?: (number | null)[][]) => {
     const d: Record<string, number> = {};
     chei.forEach((a, i) =>
@@ -115,7 +143,7 @@ export async function planifica(
   // Ordinea se alege cu traficul de la ora preluărilor (centrul e lent dimineața), nu cu media zilei.
   if (serviciu?.traficPrezis && cursa && /^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) {
     try {
-      const provizoriu: PlanPreluare = { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, corectii, zbor: vechi?.zbor, plecare: vechi?.plecare, estimat: false };
+      const provizoriu: PlanPreluare = { opriri: ordine.map((k) => opriri.find((o) => o.cheie === k)!), durate, corectii, zbor: vechi?.zbor, plecare: vechi?.plecare, estimat: false, destinatii, adreseDupaAeroport: vechi?.adreseDupaAeroport, sosiri: vechi?.sosiri };
       const prima = orarCursa({ ...cursa, plan: provizoriu }, rezervari, setari).orar?.opriri[0]?.ora;
       if (prima !== undefined) {
         const [an, luna, zi] = cursa.data.split('-').map(Number);
@@ -135,6 +163,9 @@ export async function planifica(
     corectii,
     zbor: vechi?.zbor,
     plecare: vechi?.plecare,
+    destinatii: destinatii.length ? destinatii : undefined,
+    adreseDupaAeroport: vechi?.adreseDupaAeroport,
+    sosiri: vechi?.sosiri,
     estimat: !serviciu || !m,
     sursa: serviciu?.nume,
     startAprox: start.aprox,
@@ -146,6 +177,7 @@ export async function planifica(
   if (!cursa) return plan;
   const coord: Record<string, Punct> = { [START]: start.punct, [GRANITA]: granita.punct, [AEROPORT]: AEROPORT_BUD };
   opriri.forEach((o) => (coord[o.cheie] = o.punct!));
+  destinatii.forEach((o) => (coord[o.cheie] = o.punct!));
   return cuAvertizari(await rafineaza(plan, coord, cursa, rezervari, setari, serviciu), serviciu);
 }
 
@@ -160,6 +192,12 @@ export async function reaplica(plan: PlanPreluare, rezervari: Rezervare[], setar
   const granita = plan.granita ?? (await localizeaza(setari.punctGranita || 'Nadlac', serviciu, baza)).punct;
   const coord: Record<string, Punct> = { [START]: start, [GRANITA]: granita, [AEROPORT]: AEROPORT_BUD };
   for (const o of plan.opriri) if (o.punct) coord[o.cheie] = o.punct;
+  // Adresele de destinație se reordonează după orele dorite (care pot fi schimbate între timp).
+  const destinatii = plan.destinatii?.length ? destinatiiActuale(plan, rezervari) : undefined;
+  if (destinatii) {
+    plan = { ...plan, destinatii };
+    for (const o of destinatii) if (o.punct) coord[o.cheie] = o.punct;
+  }
   const obisnuite = plan.baza ?? plan.durate;
   // Pleacă de la duratele obișnuite: cele din plan pot include deja meteo pentru ordinea veche.
   return cuAvertizari(await rafineaza({ ...plan, durate: obisnuite, baza: obisnuite, start, granita, meteo: undefined }, coord, { ...cursa, plan }, rezervari, setari, serviciu), serviciu);
@@ -189,7 +227,7 @@ export async function rafineaza(
   if ((!cuTraficPrezis && !setari.meteoActiv) || !/^\d{4}-\d{2}-\d{2}$/.test(cursa.data)) return plan;
   const [an, luna, zi] = cursa.data.split('-').map(Number);
   const moment = (min: number) => new Date(an, luna - 1, zi, 0, Math.round(min)).getTime();
-  const seq = [START, ...plan.opriri.map((o) => o.cheie), GRANITA, AEROPORT];
+  const seq = [START, ...plan.opriri.map((o) => o.cheie), GRANITA, ...lantDupaGranita(plan)];
   const baza = plan.durate;
   const aprox = new Set(plan.opriri.filter((o) => o.aprox).map((o) => o.cheie));
   if (plan.startAprox) aprox.add(START);
@@ -200,7 +238,7 @@ export async function rafineaza(
     const orar = orarCursa({ ...cursa, plan: curent }, rezervari, setari).orar;
     if (!orar) return curent;
     // Când pleci din fiecare punct: de acasă, după fiecare preluare, din graniță.
-    const plecari = [orar.plecare, ...orar.opriri.map((o) => o.ora + setari.minutePreluare), orar.iesire].map(moment);
+    const plecari = [orar.plecare, ...orar.opriri.map((o) => o.ora + setari.minutePreluare), orar.iesire, ...orar.dupa.slice(0, -1).map((o) => o.ora + setari.minutePreluare)].map(moment);
     const viitoare = plecari.filter((t) => t > acum);
     const zile = viitoare.length ? { dela: ziua(Math.min(...viitoare)), panala: ziua(Math.max(...viitoare) + 6 * 3600_000) } : undefined;
     const durate = { ...curent.durate };

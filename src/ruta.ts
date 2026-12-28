@@ -1,4 +1,5 @@
 import { gaseste, distantaKm, type Loc } from './localitati';
+import { esteZbor } from './ore';
 import { norm } from './preturi';
 import type { PlanPreluare, OprirePlan, Punct, Rezervare } from './types';
 
@@ -366,6 +367,8 @@ export function oraDin(min: number): string {
 }
 
 export interface Orar {
+  /** Ora la care ajungi la fiecare punct de după graniță (adrese de destinație și aeroport), în ordinea în care le faci. Ora României. */
+  dupa: { cheie: string; ora: number }[];
   plecare: number;
   /** Ora la care ajungi la fiecare client, în ordinea opririlor. */
   opriri: { cheie: string; ora: number }[];
@@ -376,6 +379,25 @@ export interface Orar {
 }
 
 /** Calcul invers, de la ora la care vrei să ieși din țară. Toate orele sunt în minute. */
+/** Punctele de după graniță, în ordinea făcută: adresele de destinație apoi aeroportul (sau invers, la alegere). */
+export function lantDupaGranita(plan: Pick<PlanPreluare, 'destinatii' | 'adreseDupaAeroport'>): string[] {
+  const adrese = (plan.destinatii ?? []).map((d) => d.cheie);
+  return plan.adreseDupaAeroport ? [AEROPORT, ...adrese] : [...adrese, AEROPORT];
+}
+
+function dupaGranita(plan: PlanPreluare, iesire: number, minutePreluare: number): { dupa: Orar['dupa']; aeroport: number } {
+  const dupa: Orar['dupa'] = [];
+  let t = iesire;
+  let de = GRANITA;
+  for (const k of lantDupaGranita(plan)) {
+    t += durata(plan, de, k);
+    dupa.push({ cheie: k, ora: t });
+    t += minutePreluare;
+    de = k;
+  }
+  return { dupa, aeroport: dupa.find((x) => x.cheie === AEROPORT)!.ora };
+}
+
 export function calculeazaOrar(plan: PlanPreluare, iesire: number, minutePreluare: number, minuteGranita: number): Orar {
   const chei = plan.opriri.map((o) => o.cheie);
   const granita = iesire - minuteGranita;
@@ -386,7 +408,7 @@ export function calculeazaOrar(plan: PlanPreluare, iesire: number, minutePreluar
     opriri.unshift({ cheie: chei[i], ora: t });
   }
   const plecare = t - durata(plan, START, chei[0] ?? GRANITA);
-  return { plecare, opriri, granita, iesire, aeroport: iesire + durata(plan, GRANITA, AEROPORT) };
+  return { plecare, opriri, granita, iesire, ...dupaGranita(plan, iesire, minutePreluare) };
 }
 
 /** Calcul înainte, de la ora la care pleci de acasă: când ajungi la fiecare client, la graniță și la aeroport. Minute de la miezul nopții. */
@@ -404,7 +426,7 @@ export function calculeazaOrarInainte(plan: PlanPreluare, plecare: number, minut
   t += durata(plan, de, GRANITA);
   const granita = t;
   const iesire = granita + minuteGranita;
-  return { plecare, opriri, granita, iesire, aeroport: iesire + durata(plan, GRANITA, AEROPORT) };
+  return { plecare, opriri, granita, iesire, ...dupaGranita(plan, iesire, minutePreluare) };
 }
 
 /** Destinația finală a circuitului de preluare. */
@@ -437,4 +459,49 @@ export function linkCircuit(opriri: OprirePlan[], nav: 'google' | 'waze'): { hre
   const puncte = folosite.map((o) => q(tintaOprire(o))).join('%7C');
   const href = `https://www.google.com/maps/dir/?api=1&destination=${q(DESTINATIE_FINALA)}${puncte ? `&waypoints=${puncte}` : ''}&travelmode=driving`;
   return { href, taiate: opriri.length - folosite.length };
+}
+
+/**
+ * Adresele de lăsare de la dus care nu sunt aeroportul (hotel, adresă): oprirea se face după graniță, cu ora la care pasagerul vrea să ajungă.
+ * La mai multe rezervări pe aceeași adresă se ia cea mai devreme oră.
+ */
+export function destinatiiDinRezervari(rezervari: Rezervare[]): OprirePlan[] {
+  const adrese = new Map<string, OprirePlan>();
+  for (const r of rezervari) {
+    if (r.directie !== 'dus' || esteZbor(r)) continue;
+    const parti = (r.lasare ?? '').split(/\s+\+\s+/).filter((p) => p.trim());
+    for (const parte of parti) {
+      const adresa = parte.replace(/\s*\([^()]*\)\s*$/, '').trim();
+      const cheie = cheieAdresa(adresa);
+      if (!cheie || /^aeroport/.test(cheie)) continue;
+      const pasageri = parti.length === 1 ? r.pasageri : 1;
+      const existenta = adrese.get(cheie);
+      if (existenta) {
+        existenta.pasageri += pasageri;
+        if (r.nume && !existenta.nume.includes(r.nume)) existenta.nume.push(r.nume);
+        if (r.ora && (!existenta.ora || r.ora < existenta.ora)) existenta.ora = r.ora;
+      } else {
+        adrese.set(cheie, { cheie, adresa, nume: r.nume ? [r.nume] : [], telefon: r.telefoane?.[0]?.numar, pasageri, ora: r.ora });
+      }
+    }
+  }
+  return [...adrese.values()];
+}
+
+/** Ora (HH:MM, ora Ungariei) la care vrei să ajungi la o adresă: cea scrisă în plan, altfel cea din rezervări. */
+export const sosireAdresa = (plan: Pick<PlanPreluare, 'sosiri'>, d: Pick<OprirePlan, 'cheie' | 'ora'>): string | undefined => plan.sosiri?.[d.cheie] ?? d.ora;
+
+/**
+ * Adresele de destinație de acum (din rezervări), cu pozițiile găsite deja în plan și ordonate după ora de sosire dorită.
+ * Cele fără oră merg la sfârșit, în ordinea rezervărilor.
+ */
+export function destinatiiActuale(plan: Pick<PlanPreluare, 'destinatii' | 'sosiri'>, rezervari: Rezervare[]): OprirePlan[] {
+  return destinatiiDinRezervari(rezervari)
+    .map((d) => {
+      const veche = plan.destinatii?.find((x) => x.cheie === d.cheie);
+      return veche ? { ...veche, nume: d.nume, telefon: d.telefon, pasageri: d.pasageri, ora: d.ora } : d;
+    })
+    .map((d, i) => ({ d, i, t: sosireAdresa(plan, d) }))
+    .sort((a, b) => (a.t && b.t ? inMinute(a.t) - inMinute(b.t) : a.t ? -1 : b.t ? 1 : a.i - b.i))
+    .map((x) => x.d);
 }

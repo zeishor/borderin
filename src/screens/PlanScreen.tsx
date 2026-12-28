@@ -10,7 +10,7 @@ import { ButonCircuit } from '../navcircuit';
 import { orarCursa } from '../orarcursa';
 import { planifica, reaplica } from '../planifica';
 import {
-  AEROPORT, GRANITA, START, cheieAdresa, cheiePereche, durata, opririDinRezervari, oraDin, ordiniAlternative,
+  AEROPORT, GRANITA, START, cheieAdresa, cheiePereche, destinatiiDinRezervari, durata, lantDupaGranita, opririDinRezervari, oraDin, ordiniAlternative, sosireAdresa,
 } from '../ruta';
 import type { PlanPreluare, Punct } from '../types';
 
@@ -26,7 +26,9 @@ export function PlanScreen({ id }: { id: string }) {
   const plan = cursa.plan;
   const actuale = opririDinRezervari(ale);
   const schimbat =
-    !!plan && actuale.map((o) => o.cheie).sort().join('|') !== plan.opriri.map((o) => o.cheie).sort().join('|');
+    !!plan &&
+    (actuale.map((o) => o.cheie).sort().join('|') !== plan.opriri.map((o) => o.cheie).sort().join('|') ||
+      destinatiiDinRezervari(ale).map((o) => o.cheie).sort().join('|') !== (plan.destinatii ?? []).map((o) => o.cheie).sort().join('|'));
   const setPlan = (p: PlanPreluare) => saveCursa({ ...cursa, plan: p });
 
   async function calculeaza() {
@@ -41,7 +43,7 @@ export function PlanScreen({ id }: { id: string }) {
     }
   }
 
-  const { zbor, zborScris, fus, tinta, orar, plecareCalculata, plecareAleasa } = orarCursa(cursa, ale, setari);
+  const { zbor, zborScris, fus, tinta, orar, plecareCalculata, plecareAleasa, destinatii } = orarCursa(cursa, ale, setari);
   const oraInput = (min: number) => (min >= 0 && min < 1440 ? oraDin(min) : '');
   /** Ora de plecare aleasă de șofer; recalculează duratele pentru noile ore. */
   async function seteazaPlecare(hhmm: string) {
@@ -66,6 +68,24 @@ export function PlanScreen({ id }: { id: string }) {
     const plecare = h * 60 + m - durata(plan!, START, prima.cheie);
     if (plecare >= 0) void seteazaPlecare(oraDin(plecare));
   };
+  /** Ora la care vrei să ajungi la o adresă de destinație: orele de după graniță și preluările se recalculează de la ea. */
+  async function seteazaSosire(cheie: string, hhmm: string) {
+    if (!/^\d{1,2}:\d{2}$/.test(hhmm)) return;
+    await seteazaPlanSiRecalculeaza({ ...plan!, sosiri: { ...plan!.sosiri, [cheie]: hhmm } });
+  }
+  const seteazaOrdineDupaGranita = (dupaAeroport: boolean) => seteazaPlanSiRecalculeaza({ ...plan!, adreseDupaAeroport: dupaAeroport || undefined });
+  async function seteazaPlanSiRecalculeaza(nou: PlanPreluare) {
+    await setPlan(nou);
+    setLucreaza(true);
+    setEroare('');
+    try {
+      await setPlan(await reaplica(nou, ale, setari, await incarcaLocalitati(), cursa!));
+    } catch (e) {
+      setEroare(`Am păstrat alegerea, dar nu am putut recalcula duratele: ${e instanceof Error ? e.message : 'eroare necunoscută'}`);
+    } finally {
+      setLucreaza(false);
+    }
+  }
   const alternative = plan ? ordiniAlternative(plan) : [];
 
   /** Mută o oprire și recalculează duratele (trafic prezis, meteo) pentru noua ordine, fără s-o schimbe. */
@@ -271,19 +291,74 @@ export function PlanScreen({ id }: { id: string }) {
               </div>
             </>
           )}
-          {drum(GRANITA, AEROPORT)}
-          {orar && (
-            <div class={tinta !== undefined && orar.aeroport > tinta + 5 ? 'total sold-predat' : 'total'}>
-              <span>Aeroport Budapesta (ora Ungariei)</span>
-              <strong>{oraDin(orar.aeroport - fus)}</strong>
+          {destinatii.length > 0 && (
+            <div class="card">
+              <p>Adrese de destinație (hotel, nu aeroport). După graniță mergi:</p>
+              <div class="actiuni">
+                <button class={plan.adreseDupaAeroport ? '' : 'primary'} disabled={lucreaza} onClick={() => seteazaOrdineDupaGranita(false)}>
+                  Adresa → aeroport
+                </button>
+                <button class={plan.adreseDupaAeroport ? 'primary' : ''} disabled={lucreaza} onClick={() => seteazaOrdineDupaGranita(true)}>
+                  Aeroport → adresa
+                </button>
+              </div>
             </div>
           )}
-          {orar && zbor !== undefined && (
-            <p class="muted">
-              Primul zbor: {oraDin(zbor - fus)}. {zbor >= orar.aeroport ? 'Ajungi' : 'Întârzii: ajungi'} cu{' '}
-              {Math.round((Math.abs(zbor - orar.aeroport) / 60) * 10) / 10} h {zbor >= orar.aeroport ? 'înainte' : 'după decolare'}.
-            </p>
-          )}
+          {lantDupaGranita({ destinatii, adreseDupaAeroport: plan.adreseDupaAeroport }).map((k, i, lant) => {
+            const precedent = i ? lant[i - 1] : GRANITA;
+            const ora = orar?.dupa.find((x) => x.cheie === k)?.ora;
+            if (k === AEROPORT) {
+              return (
+                <div key={k}>
+                  {drum(precedent, AEROPORT)}
+                  {orar && (
+                    <div class={tinta !== undefined && orar.aeroport > tinta + 5 ? 'total sold-predat' : 'total'}>
+                      <span>Aeroport Budapesta (ora Ungariei)</span>
+                      <strong>{oraDin(orar.aeroport - fus)}</strong>
+                    </div>
+                  )}
+                  {orar && zbor !== undefined && (
+                    <p class="muted">
+                      Primul zbor: {oraDin(zbor - fus)}. {zbor >= orar.aeroport ? 'Ajungi' : 'Întârzii: ajungi'} cu{' '}
+                      {Math.round((Math.abs(zbor - orar.aeroport) / 60) * 10) / 10} h {zbor >= orar.aeroport ? 'înainte' : 'după decolare'}.
+                    </p>
+                  )}
+                </div>
+              );
+            }
+            const d = destinatii.find((x) => x.cheie === k)!;
+            const dorita = sosireAdresa(plan, d);
+            const tarziu = ora !== undefined && dorita !== undefined && ora - fus > Number(dorita.split(':')[0]) * 60 + Number(dorita.split(':')[1]) + 5;
+            return (
+              <div key={k}>
+                {drum(precedent, k)}
+                <div class="card oprire">
+                  <div class="row">
+                    <strong class="ora-oprire">{ora === undefined ? '—' : oraDin(ora - fus)}</strong>
+                    <span class="grow">
+                      Ajungi la adresă (ora Ungariei) · {d.nume.join(', ') || 'Fără nume'} · {d.pasageri} pax
+                    </span>
+                  </div>
+                  <span class="muted">{d.adresa}</span>
+                  {d.aprox && <span class="chip aprox">⚠ poziție aproximativă (centrul Budapestei)</span>}
+                  <Field label="Vreau să ajung acolo la">
+                    <input type="time" value={dorita ?? ''} onChange={(e) => void seteazaSosire(k, e.currentTarget.value)} />
+                  </Field>
+                  {tarziu && <p class="aviz">Cu plecarea aleasă ajungi după ora dorită. Alege o plecare mai devreme sau schimbă ora.</p>}
+                  {plan.sosiri?.[k] && (
+                    <button class="link" onClick={() => void seteazaPlanSiRecalculeaza({ ...plan, sosiri: Object.fromEntries(Object.entries(plan.sosiri!).filter(([c]) => c !== k)) })}>
+                      Revino la ora din rezervare ({d.ora ?? '—'})
+                    </button>
+                  )}
+                  <div class="actiuni">
+                    <a class="wa" href={linkNavigatie(d.punct && !d.aprox ? `${d.punct.lat}, ${d.punct.lon}` : d.adresa)} target="_blank" rel="noopener">
+                      🧭 Navighează
+                    </a>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
 
           {alternative.length > 1 && (
             <details>

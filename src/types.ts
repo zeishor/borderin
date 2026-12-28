@@ -126,6 +126,8 @@ export interface OprirePlan {
   gasit?: string;
   /** Poziția a fost aleasă de șofer (dintre rezultate sau din coordonate), nu găsită automat. */
   ales?: boolean;
+  /** Doar la adresele de destinație (hotel, adresă în loc de aeroport): ora la care pasagerul vrea să ajungă acolo, HH:MM ora Ungariei. */
+  ora?: string;
 }
 
 /** Ordinea de lăsare la retur: de la aeroportul din Budapesta, prin toate adresele, până acasă. */
@@ -150,6 +152,12 @@ export interface PlanPreluare {
   plecare?: string;
   /** HH:MM, ora primului zbor scrisă de șofer când rezervările nu o au. */
   zbor?: string;
+  /** Adresele de lăsare la dus care nu sunt aeroportul (hotel, adresă): ele se vizitează după graniță, înainte sau după aeroport. */
+  destinatii?: OprirePlan[];
+  /** Adevărat = aeroportul se face înainte de adrese; lipsă/fals = adresele înainte de aeroport. */
+  adreseDupaAeroport?: boolean;
+  /** Ora la care vrei să ajungi la o adresă (cheia adresei → HH:MM, ora Ungariei); are prioritate față de ora din rezervare. */
+  sosiri?: Record<string, string>;
   /** Duratele sunt estimate din distanțe, fără serviciul de rute. */
   estimat: boolean;
   /** Serviciul care a dat adresele și duratele. */

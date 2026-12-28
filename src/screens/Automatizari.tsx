@@ -3,6 +3,7 @@ import { Fereastra } from '../fereastra';
 import { saveSetari, useStore } from '../store';
 import { Field } from '../ui';
 import { iesiDinCont, sincron, useStareSincron } from '../sincron';
+import { Administrare } from './Administrare';
 import { FormularIntrare } from './Intrare';
 import { WhatsappServer } from './WhatsappServer';
 
@@ -15,7 +16,7 @@ function Cont() {
       <>
         <p>
           Ești intrat în contul <strong>{setari.contNume}</strong>. Cursele, rezervările, mașinile, deconturile și setările se păstrează pe server și apar la fel pe
-          toate dispozitivele tale. Pozele (bilete, bonuri) rămân pe dispozitivul pe care au fost făcute.
+          toate dispozitivele tale. Pozele (bilete, bonuri) se sincronizează și ele, dacă nu sunt prea mari (peste ~4 MB o poză rămâne doar pe dispozitiv, cu avertisment).
         </p>
         <p class="muted">
           {stare.activ ? 'Se sincronizează…' : stare.ultima ? `Ultima sincronizare: ${new Date(stare.ultima).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}.` : 'Încă nesincronizat.'}
@@ -53,6 +54,8 @@ export function Automatizari({ onClose }: { onClose: () => void }) {
       <Acordeon cheie="auto-cont" nivel={2} titlu="Cont Borderin (sincronizare între dispozitive)" deschisImplicit>
         <Cont />
       </Acordeon>
+
+      {setari.contNume && <Administrare />}
 
       {setari.contNume && (
         <Acordeon cheie="auto-wa-server" nivel={2} titlu="WhatsApp pe server" deschisImplicit>

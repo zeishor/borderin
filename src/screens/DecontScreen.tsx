@@ -5,6 +5,7 @@ import { citesteCurs, cursPentru, inRon } from '../curs';
 import { azi, fmtData, fmtSuma, textBani, textRevolut, titluCursa } from '../format';
 import { newId, saveDecont, useStore } from '../store';
 import { Field, Screen } from '../ui';
+import { DefalcareDecont } from './DefalcareDecont';
 import { MONEDE, zero } from '../monede';
 import { stari } from '../stare';
 import { go } from '../router';
@@ -242,6 +243,8 @@ export function DecontScreen({ preselect }: { preselect?: string }) {
               </div>
             )}
           </div>
+
+          <DefalcareDecont analize={alese} rezervari={rezervari} />
 
           {necesare.length > 0 && (
             <div class="grid">

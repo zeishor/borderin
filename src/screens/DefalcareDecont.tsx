@@ -2,7 +2,7 @@ import { fmtData, fmtSuma, fmtSumaBilet, incasat, textBani, textCheltuieli, titl
 import type { AnalizaCursa } from '../decontcursa';
 import type { Rezervare } from '../types';
 
-const tara = (r: Rezervare) => [r.zbor, r.directie === 'retur' ? r.lasare : r.preluare].filter(Boolean).join(' · ');
+const persoana = (r: Rezervare) => `${r.nume || 'fără nume'}${r.pasageri > 1 ? ` (${r.pasageri} pers.)` : ''}`;
 
 function Linie(props: { nume: string; suma: string; slab?: boolean }) {
   return (
@@ -44,7 +44,7 @@ export function DefalcareDecont({ analize, rezervari }: { analize: AnalizaCursa[
               <>
                 <Linie nume="Încasat" suma={textBani(a.incasat)} />
                 {cuBani.map((r) => (
-                  <Linie key={r.id} slab nume={`${r.pasageri} pers.${tara(r) ? ` · ${tara(r)}` : ''}`} suma={textBani(incasat([r]))} />
+                  <Linie key={r.id} slab nume={persoana(r)} suma={textBani(incasat([r]))} />
                 ))}
               </>
             )}

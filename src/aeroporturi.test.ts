@@ -15,6 +15,8 @@ describe('aeroporturi', () => {
   it('numele românești și aeroporturile alternative ale orașului', async () => {
     const l = await aeroporturi();
     const coduri = (t: string) => gasesteAeroporturi(l, t).map((a) => a.iata);
+    expect(coduri('Ryanair, Atena')).toContain('ATH');
+    expect(coduri('Atena (Wizz)')).toContain('ATH');
     expect(coduri('Roma')).toEqual(expect.arrayContaining(['FCO', 'CIA']));
     expect(coduri('Roma')).not.toContain('RMA'); // Roma din Australia
     expect(coduri('Londra')).toEqual(expect.arrayContaining(['LHR', 'LGW', 'STN', 'LTN']));

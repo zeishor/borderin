@@ -62,7 +62,28 @@ const cuvinte = (t: string) => ` ${t} `;
  * (Roma din Australia, Naples din SUA), rămân doar aeroporturile din țara celui mai mare aeroport găsit. Cele mai mari vin primele.
  */
 export function gasesteAeroporturi(lista: Aeroport[], text: string | undefined): Aeroport[] {
-  let t = norm(text ?? '');
+  const intreg = gasesteExact(lista, text);
+  if (intreg.length) return intreg;
+  // „Ryanair, Atena”, „Atena (Wizz)”: compania sau alte cuvinte pe lângă oraș. Încercăm bucată cu bucată, de la ultima spre prima.
+  const bucati = (text ?? '').split(/[,;/()\-–]+/).map((x) => x.trim()).filter(Boolean);
+  if (bucati.length > 1) {
+    for (const b of bucati.reverse()) {
+      const g = gasesteExact(lista, b);
+      if (g.length) return g;
+    }
+  }
+  const cuvinteText = (text ?? '').split(/\s+/).filter((x) => norm(x).length >= 3);
+  if (cuvinteText.length > 1) {
+    for (const c of cuvinteText.reverse()) {
+      const g = gasesteExact(lista, c);
+      if (g.length) return g;
+    }
+  }
+  return [];
+}
+
+function gasesteExact(lista: Aeroport[], text: string | undefined): Aeroport[] {
+  const t = norm(text ?? '');
   if (!t) return [];
   if (/^[a-z]{3}$/.test(t)) {
     const dupaCod = lista.find((a) => a.iata.toLowerCase() === t);

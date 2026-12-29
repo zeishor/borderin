@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { venitLuna } from '../decont';
+import { extraCursa } from '../extra';
 import { azi, fmtSuma } from '../format';
 import { incluseInSalariu } from '../locale';
 import { useStore } from '../store';
@@ -11,7 +12,7 @@ const lei = (x: number) => fmtSuma(x, 'RON');
 export function DecontLuna() {
   const { curse, setari } = useStore();
   const [luna, setLuna] = useState(azi().slice(0, 7));
-  const venit = venitLuna(curse, setari.salariuBazaRon, luna, incluseInSalariu(curse, setari.curseLocaleInclusePeLuna));
+  const venit = venitLuna(curse, setari.salariuBazaRon, luna, incluseInSalariu(curse, setari.curseLocaleInclusePeLuna), (c) => extraCursa(c, setari));
 
   return (
     <Screen title="Luna" backTo="/decont">
@@ -26,6 +27,12 @@ export function DecontLuna() {
         <span>Curse ({venit.nr})</span>
         <strong>{lei(venit.curse)}</strong>
       </div>
+      {venit.extra > 0 && (
+        <div class="total">
+          <span>Extra (peste {setari.extraDupaOre} ore)</span>
+          <strong>{lei(venit.extra)}</strong>
+        </div>
+      )}
       <div class="total">
         <span>Total pe lună</span>
         <strong>{lei(venit.total)}</strong>

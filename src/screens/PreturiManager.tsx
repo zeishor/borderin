@@ -69,6 +69,29 @@ export function PreturiManager({ onClose }: { onClose: () => void }) {
         ca de obicei. Marchezi o localitate ca „locală" mai jos sau bifezi „Cursă locală" pe cursă.
       </p>
 
+      <Field label="Cursă extra: peste câte ore (de la primul pasager până în Timișoara)">
+        <input
+          type="number"
+          min={0}
+          step={0.5}
+          value={setari.extraDupaOre}
+          onInput={(e) => saveSetari({ ...setari, extraDupaOre: numar(e.currentTarget.value) })}
+        />
+      </Field>
+      <Field label="Cursă extra: suma plătită în plus (lei, 0 = fără)">
+        <input
+          type="number"
+          min={0}
+          step={1}
+          value={setari.extraRon}
+          onInput={(e) => saveSetari({ ...setari, extraRon: numar(e.currentTarget.value) })}
+        />
+      </Field>
+      <p class="muted">
+        Durata = ora de plecare a cursei până la ora de retur plus drumul înapoi (din Setări). Peste prag, suma se adaugă automat
+        la decont și la rezumatul lunii. Dacă ai scris deja manual suma cu tot cu extra, pune extra pe 0 sau scoate din sumă.
+      </p>
+
       <h3 class="modal-sub">Spălătorie (decont)</h3>
       <Field label="Mașină mică, până la 4 locuri (lei)">
         <input

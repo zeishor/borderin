@@ -28,6 +28,7 @@ import { pretSpalare, spalariDecontate } from '../spalatorie';
 import { analizaCursa, soldCurse } from '../decontcursa';
 import { impartire, textImpartire } from '../decont';
 import { inRon } from '../curs';
+import { extraCursa, oreCursa } from '../extra';
 import { statusLocala } from '../locale';
 import type { MonedaBilet, PlanRetur, Punct, Rezervare } from '../types';
 
@@ -506,7 +507,7 @@ export function CursaScreen({ id }: { id: string }) {
           {analiza.inclusaInSalariu
             ? `${fmtLei(cursa.sumaSofer ?? 0)} · inclusă în salariu`
             : analiza.sumaCursa > 0
-              ? fmtLei(analiza.sumaCursa)
+              ? `${fmtLei(analiza.sumaCursa)}${extraCursa(cursa, setari) > 0 ? ` (din care ${fmtLei(extraCursa(cursa, setari))} extra: ${(oreCursa(cursa, setari) ?? 0).toFixed(1)} h, peste ${setari.extraDupaOre} ore)` : ''}`
               : (cursa.sumaSofer ?? 0) > 0
                 ? `${fmtLei(cursa.sumaSofer ?? 0)} (decontată)`
                 : 'fără sumă încă'}

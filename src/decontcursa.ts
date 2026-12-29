@@ -1,6 +1,7 @@
 import { calculeazaSold, type Totaluri } from './decont';
 import { incasat } from './format';
 import { zero } from './monede';
+import { extraCursa } from './extra';
 import { incluseInSalariu } from './locale';
 import { pretSpalare, spalariDecontate } from './spalatorie';
 import type { Bilet, Cheltuiala, Cursa, Cursuri, Decont, Masina, Rezervare, Setari } from './types';
@@ -60,7 +61,7 @@ export function analizaCursa(
   const nr = Math.max(0, spalariToate - spalariDeja);
   const pret = pretSpalare(ctx.masini.find((m) => m.id === cursa.masinaId), ctx.setari);
   // Suma se poate seta și după decont: ce depășește ce s-a decontat deja rămâne de decontat.
-  const sumaCursa = inclusa ? 0 : Math.max(0, (cursa.sumaSofer ?? 0) - sumaDecontata);
+  const sumaCursa = inclusa ? 0 : Math.max(0, (cursa.sumaSofer ?? 0) + extraCursa(cursa, ctx.setari) - sumaDecontata);
 
   const incasatTotal = incasat(ctx.rezervari.filter((r) => r.cursaId === cursa.id));
   const incasatDeDecontat = inDecont ? zero() : incasatTotal;

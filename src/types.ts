@@ -281,6 +281,10 @@ export interface Setari {
   salariuBazaRon: number;
   /** Câte curse locale pe lună sunt incluse în salariu și nu se decontează (primele din lună, după dată). */
   curseLocaleInclusePeLuna: number;
+  /** Peste câte ore (de la primul pasager până la întoarcerea în Timișoara) cursa se plătește în plus. */
+  extraDupaOre: number;
+  /** Cât se plătește în plus, în lei, pentru o cursă care depășește pragul. 0 = fără sumă extra. */
+  extraRon: number;
 }
 
 export type MonedaBilet = 'HUF' | 'EUR' | 'RON';

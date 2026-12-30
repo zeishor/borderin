@@ -522,3 +522,21 @@ button.wa, .actiuni button.wa {
 
 .bon-rand.slab { font-size: 0.9rem; padding-left: 12px; }
 .defalcare-cursa .bon-rand:not(.titlu):not(.slab) { color: inherit; }
+
+/* Defalcare decont */
+.df-card { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px; margin: 10px 0; }
+.df-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 2px solid var(--line); margin-bottom: 4px; }
+.df-eticheta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0 2px; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.df-rand { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.df-rand:last-child { border-bottom: 0; }
+.df-nume { display: flex; flex-direction: column; min-width: 0; font-weight: 600; }
+.df-nume small { font-weight: 400; color: var(--muted); font-size: .8rem; }
+.df-pastile { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.df-pastila { display: inline-block; border: 0; border-radius: 999px; padding: 3px 10px; font-size: .85rem; font-weight: 700; white-space: nowrap; min-height: 0; line-height: 1.5; }
+button.df-pastila { cursor: pointer; text-decoration: underline; }
+.df-pastila.mana { background: var(--ok-soft); color: var(--ok); }
+.df-pastila.revolut { background: var(--dus-soft); color: var(--dus); }
+.df-pastila.cheltuiala { background: var(--warn-soft); color: var(--warn); }
+.df-pastila.atentie { background: var(--danger-soft); color: var(--danger); }
+.df-pastila.neutru { background: var(--neutru-soft); color: var(--muted); font-weight: 600; }
+.df-pastila.mare { font-size: .95rem; text-transform: none; letter-spacing: 0; }

@@ -1,3 +1,4 @@
+import { Fragment, type ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { inRon } from '../curs';
 import { fmtData, fmtSuma, fmtSumaBilet, incasariDin, textBani, titluCursa } from '../format';
@@ -17,30 +18,32 @@ function inLei(suma: number | undefined, moneda: MonedaBilet, cursuri: Cursuri):
   return ron === undefined ? { text: `${fmtSumaBilet(suma, moneda)} (curs lipsă)`, ron: 0 } : { text: `${lei(ron)} (${fmtSumaBilet(suma, moneda)})`, ron };
 }
 
-function Linie(props: { nume: string; suma?: string; slab?: boolean; actiune?: { text: string; onClick: () => void } }) {
+/** Rezervările cu plata desemnată la mașină (de încasat de șofer), plătite oricum: în mână, pe Revolut, datorie, anulate sau încă neîncasate. */
+const laMasina = (r: Rezervare) => r.plata.stare === 'de_incasat' || incasariDin(r.plata).length > 0 || (r.plata.extra ?? []).length > 0;
+
+const Pastila = (props: { clasa: string; text: string; onClick?: () => void; titlu?: string }) =>
+  props.onClick ? (
+    <button class={`df-pastila ${props.clasa}`} title={props.titlu} onClick={props.onClick}>
+      {props.text}
+    </button>
+  ) : (
+    <span class={`df-pastila ${props.clasa}`} title={props.titlu}>
+      {props.text}
+    </span>
+  );
+
+/** Un rând: în stânga ce e (nume, detaliu mic dedesubt), în dreapta pastilele cu sumele. */
+function Rand(props: { icon?: string; nume: string; detaliu?: string; children?: ComponentChildren }) {
   return (
-    <div class={props.slab ? 'bon-rand slab' : 'bon-rand'}>
-      <span>
-        {props.nume}
-        {props.actiune && (
-          <>
-            {' '}
-            <button class="link" onClick={props.actiune.onClick}>
-              {props.actiune.text}
-            </button>
-          </>
-        )}
-      </span>
-      <span>{props.suma}</span>
+    <div class="df-rand">
+      <div class="df-nume">
+        <span>{props.icon ? `${props.icon} ` : ''}{props.nume}</span>
+        {props.detaliu && <small>{props.detaliu}</small>}
+      </div>
+      <div class="df-pastile">{props.children}</div>
     </div>
   );
 }
-
-/** Cum s-a plătit o sumă: în mână sau pe Revolut (cu dovada, dacă există). */
-const modPlata = (x: Incasat) => (x.revolut ? 'Revolut' : 'În mână');
-
-/** Rezervările cu plata desemnată la mașină (de încasat de șofer), plătite oricum: în mână, pe Revolut, datorie, anulate sau încă neîncasate. */
-const laMasina = (r: Rezervare) => r.plata.stare === 'de_incasat' || incasariDin(r.plata).length > 0 || (r.plata.extra ?? []).length > 0;
 
 /**
  * Lista pentru verificarea decontului cu persoana din firmă, cursă cu cursă: tot ce a fost desemnat cu plata la mașină (și cum s-a plătit,
@@ -49,80 +52,81 @@ const laMasina = (r: Rezervare) => r.plata.stare === 'de_incasat' || incasariDin
 export function DefalcareDecont({ analize, rezervari, cursuri }: { analize: AnalizaCursa[]; rezervari: Rezervare[]; cursuri: Cursuri }) {
   const [dovada, setDovada] = useState<{ titlu: string; src: string }>();
   const ordine = [...analize].sort((a, b) => a.cursa.data.localeCompare(b.cursa.data));
+  const vezi = (r: Rezervare, x: Incasat, ce = '') => (x.revolut && x.dovada ? () => setDovada({ titlu: `${persoana(r)}${ce} · ${fmtSuma(x.suma, x.moneda)}`, src: x.dovada! }) : undefined);
+  const pastilaPlata = (r: Rezervare, x: Incasat, ce = '', cheie?: string | number) => (
+    <Pastila
+      key={cheie}
+      clasa={x.revolut ? 'revolut' : 'mana'}
+      text={`${x.revolut ? 'Revolut' : 'În mână'} ${fmtSuma(x.suma, x.moneda)}${x.revolut && x.dovada ? ' · vezi dovada' : ''}`}
+      onClick={vezi(r, x, ce)}
+      titlu={x.revolut && !x.dovada ? 'Fără dovadă salvată' : undefined}
+    />
+  );
   return (
-    <div class="bon defalcare">
-      <div class="bon-rand titlu">
-        <span>Defalcare pe curse</span>
-        <span>{ordine.length}</span>
-      </div>
-      <p class="muted">Tot ce a fost desemnat cu plata la mașină (și cum s-a plătit) și cheltuielile trecute, la fiecare cursă din decont. Sumele sunt în lei.</p>
+    <div class="defalcare">
+      <h2 class="day">Defalcare pe curse</h2>
+      <p class="muted">Pentru verificare cu decontul: tot ce era de plătit la mașină, cum s-a plătit, și cheltuielile. Sumele sunt în lei.</p>
       {ordine.map((a) => {
         const plati = rezervari.filter((r) => r.cursaId === a.cursa.id && laMasina(r));
         const parcare = a.bilete.map((b) => ({ b, ...inLei(b.suma, b.moneda, cursuri) }));
         const alte = a.cheltuieli.map((x) => ({ x, ...inLei(x.suma, x.moneda, cursuri) }));
-        const goala = plati.length === 0 && parcare.length === 0 && alte.length === 0 && a.spalari.nr === 0;
-                return (
-          <section key={a.cursa.id} class="defalcare-cursa">
-            <hr />
-            <div class="bon-rand titlu">
-              <span>
-                {titluCursa(a.cursa)} · {fmtData(a.cursa.data)}
-              </span>
-            </div>
-            {goala && <p class="muted">Nimic desemnat la mașină și nicio cheltuială.</p>}
+        const totalCheltuieli = parcare.reduce((t, x) => t + x.ron, 0) + alte.reduce((t, x) => t + x.ron, 0) + a.spalari.suma;
+        const areCheltuieli = parcare.length > 0 || alte.length > 0 || a.spalari.nr > 0;
+        return (
+          <section key={a.cursa.id} class="df-card">
+            <header class="df-cap">
+              <strong>{titluCursa(a.cursa)}</strong>
+              <span class="muted">{fmtData(a.cursa.data)}</span>
+            </header>
+            {plati.length === 0 && !areCheltuieli && <p class="muted">Nimic desemnat la mașină și nicio cheltuială.</p>}
             {plati.length > 0 && (
               <>
-                <Linie nume="Încasat în mână" suma={textBani(a.incasat)} />
+                <div class="df-eticheta">
+                  <span>Încasări</span>
+                  {textBani(a.incasat) !== '—' && <Pastila clasa="mana mare" text={`În mână ${textBani(a.incasat)}`} />}
+                </div>
                 {plati.map((r) => {
                   const p = r.plata;
-                  const pret = p.suma ? fmtSuma(p.suma, p.moneda) : 'fără preț';
                   const incasari = incasariDin(p);
                   const extra = (p.extra ?? []).flatMap((e) => (e.incasat ? [{ e, x: e.incasat }] : []));
-                  const maiAre = p.stare === 'de_incasat' && !p.datorie && !p.anulata && !incasari.length && !extra.length;
+                  const neincasat = p.stare === 'de_incasat' && !p.datorie && !p.anulata && !incasari.length && !extra.length;
                   return (
-                    <div key={r.id} class="defalcare-rez">
-                      <Linie nume={persoana(r)} suma={pret} slab />
-                      {incasari.map((x, i) => (
-                        <Linie
-                          key={i}
-                          slab
-                          nume={`   ${modPlata(x)}`}
-                          suma={fmtSuma(x.suma, x.moneda)}
-                          actiune={x.revolut && x.dovada ? { text: 'vezi dovada', onClick: () => setDovada({ titlu: `${persoana(r)} · ${fmtSuma(x.suma, x.moneda)}`, src: x.dovada! }) } : undefined}
-                        />
-                      ))}
-                      {revolutFaraDovada(incasari) && <Linie slab nume="   ⚠ Revolut fără dovadă salvată" />}
+                    <Rand key={r.id} nume={persoana(r)} detaliu={p.suma ? `de plătit ${fmtSuma(p.suma, p.moneda)}` : 'fără preț'}>
+                      {incasari.map((x, i) => pastilaPlata(r, x, '', i))}
                       {extra.map(({ e, x }, i) => (
-                        <Linie
-                          key={`e${i}`}
-                          slab
-                          nume={`   Extra${e.nota ? ` (${e.nota})` : ''} · ${modPlata(x)}`}
-                          suma={fmtSuma(x.suma, x.moneda)}
-                          actiune={x.revolut && x.dovada ? { text: 'vezi dovada', onClick: () => setDovada({ titlu: `${persoana(r)} · extra`, src: x.dovada! }) } : undefined}
-                        />
+                        <Fragment key={`e${i}`}>
+                          {pastilaPlata(r, x, ' · extra', `e${i}`)}
+                          <Pastila clasa="neutru" text={`extra${e.nota ? `: ${e.nota}` : ''}`} />
+                        </Fragment>
                       ))}
-                      {p.datorie && <Linie slab nume="   Rămas datorie la firmă" suma={fmtSuma(p.datorie.suma, p.datorie.moneda)} />}
-                      {p.anulata && <Linie slab nume={`   Plată anulată (${p.anulata.motiv === 'nu_datoreaza' ? 'nu datorează' : 'plătit în alt mod'})`} />}
-                      {maiAre && <Linie slab nume="   ⚠ Neîncasat încă" />}
-                    </div>
+                      {p.datorie && <Pastila clasa="neutru" text={`Datorie la firmă ${fmtSuma(p.datorie.suma, p.datorie.moneda)}`} />}
+                      {p.anulata && <Pastila clasa="neutru" text={p.anulata.motiv === 'nu_datoreaza' ? 'Anulată: nu datorează' : 'Anulată: plătit altfel'} />}
+                      {neincasat && <Pastila clasa="atentie" text="Neîncasat" />}
+                    </Rand>
                   );
                 })}
               </>
             )}
-            {parcare.length > 0 && (
+            {areCheltuieli && (
               <>
-                <Linie nume="Parcare" suma={lei(parcare.reduce((t, x) => t + x.ron, 0))} />
+                <div class="df-eticheta">
+                  <span>Cheltuieli</span>
+                  <Pastila clasa="cheltuiala mare" text={lei(totalCheltuieli)} />
+                </div>
                 {parcare.map(({ b, text }) => (
-                  <Linie key={b.id} slab nume={`Bilet${b.numar ? ` ${b.numar}` : ''}${b.intrare ? ` · ${b.intrare.slice(11, 16)}${b.iesire ? `–${b.iesire.slice(11, 16)}` : ''}` : ''}`} suma={text} />
+                  <Rand key={b.id} icon="🅿️" nume={`Parcare${b.numar ? ` ${b.numar}` : ''}`} detaliu={b.intrare ? `${b.intrare.slice(11, 16)}${b.iesire ? ` – ${b.iesire.slice(11, 16)}` : ''}` : undefined}>
+                    <Pastila clasa="cheltuiala" text={text} />
+                  </Rand>
                 ))}
-              </>
-            )}
-            {a.spalari.nr > 0 && <Linie nume={`Spălătorie (${a.spalari.nr} ${a.spalari.nr === 1 ? 'spălare' : 'spălări'})`} suma={fmtSuma(a.spalari.suma, 'RON')} />}
-            {alte.length > 0 && (
-              <>
-                <Linie nume="Alte cheltuieli" suma={lei(alte.reduce((t, x) => t + x.ron, 0))} />
+                {a.spalari.nr > 0 && (
+                  <Rand icon="🧽" nume="Spălătorie" detaliu={`${a.spalari.nr} ${a.spalari.nr === 1 ? 'spălare' : 'spălări'}`}>
+                    <Pastila clasa="cheltuiala" text={fmtSuma(a.spalari.suma, 'RON')} />
+                  </Rand>
+                )}
                 {alte.map(({ x, text }) => (
-                  <Linie key={x.id} slab nume={x.descriere || 'fără descriere'} suma={text} />
+                  <Rand key={x.id} icon="🧾" nume={x.descriere || 'fără descriere'}>
+                    <Pastila clasa="cheltuiala" text={text} />
+                  </Rand>
                 ))}
               </>
             )}
@@ -137,5 +141,3 @@ export function DefalcareDecont({ analize, rezervari, cursuri }: { analize: Anal
     </div>
   );
 }
-
-const revolutFaraDovada = (incasari: Incasat[]) => incasari.some((x) => x.revolut && !x.dovada);

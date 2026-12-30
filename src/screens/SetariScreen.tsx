@@ -3,6 +3,7 @@ import { saveSetari, useStore } from '../store';
 import { CursManager } from './CursManager';
 import { PreturiManager } from './PreturiManager';
 import { MasiniManager } from './MasiniManager';
+import { AlegePornire } from './AlegePornire';
 import { Field, Screen } from '../ui';
 import { salveazaTema, TEME, temaAleasa, type Tema } from '../tema';
 import { NAVIGATII, navigatieAleasa, salveazaNavigatie, type Navigatie } from '../nav';
@@ -148,11 +149,9 @@ export function SetariScreen() {
       <p class="muted">Se deschide ca link; dacă aplicația e instalată, telefonul o poate deschide direct pe ea.</p>
 
       <h2 class="day">Plan de preluare</h2>
-      <label class="row">
-        <input type="checkbox" style="width:auto;min-height:0" checked={setari.pornireDinLocatie !== false} onChange={(e) => saveSetari({ ...setari, pornireDinLocatie: e.currentTarget.checked })} />
-        <span>Planul de preluare pornește din locația mea curentă</span>
-      </label>
-      <p class="muted">Telefonul îți cere permisiunea de locație. Fără ea, ruta pornește din adresa de mai jos.</p>
+      <AlegePornire tip="tur" />
+      <AlegePornire tip="retur" />
+      <p class="muted">Poziția curentă cere permisiunea de locație; fără ea (sau dacă nu e găsită) se folosește adresa de acasă la tur și aeroportul la retur. Dacă ești în Budapesta și faci planul de preluare, alege „Adresa de acasă”.</p>
       <Field label="Adresa ta (acasă: punct de rezervă la preluare și de întoarcere la retur)">
         <input
           value={setari.adresaPornire}

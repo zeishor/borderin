@@ -239,6 +239,10 @@ export interface Setari {
   adresaPornire: string;
   /** Planul de preluare pornește din locația curentă (implicit da); dezactivat, pornește din adresa de mai sus. */
   pornireDinLocatie?: boolean;
+  /** De unde pornește ordinea de retur: aeroportul din Budapesta (implicit), locația curentă sau o adresă fixă. */
+  pornireRetur?: 'aeroport' | 'locatie' | 'adresa';
+  /** Adresa fixă de plecare la retur, când `pornireRetur` e „adresa”. */
+  adresaPornireRetur?: string;
   /** Localitatea punctului de trecere a graniței. */
   punctGranita: string;
   /** Minute petrecute la fiecare preluare. */

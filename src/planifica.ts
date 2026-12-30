@@ -12,7 +12,7 @@ import type { Cursa, OprirePlan, PlanPreluare, PlanRetur, Punct, Rezervare, Seta
 const MINIM_NESIGUR = 10;
 const MAXIM_KM = 30;
 
-type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'pozitiiAdrese' | 'adresaPornire' | 'punctGranita' | 'pornireDinLocatie'>;
+type SetariRuta = Pick<Setari, 'orsCheie' | 'tomtomCheie' | 'mapboxCheie' | 'pozitiiAdrese' | 'adresaPornire' | 'punctGranita' | 'pornireDinLocatie' | 'pornireRetur' | 'adresaPornireRetur'>;
 type SetariOrar = SetariRuta & Pick<Setari, 'diferentaFusOre' | 'oreInainteZbor' | 'minutePreluare' | 'minuteGranita' | 'meteoActiv' | 'meteoPrudenta'>;
 
 /** Serviciile de rute (TomTom, Mapbox, openrouteservice) care lucrează împreună; fără nicio cheie, doar estimări. */
@@ -33,6 +33,20 @@ async function punctPornire(setari: SetariRuta, serviciu: Serviciu | undefined, 
     if (p) return { punct: p, aprox: false, gasit: 'locația curentă' };
   }
   return localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza);
+}
+
+/** De unde pornește drumul de retur: aeroportul (implicit), locația curentă sau o adresă fixă din Setări. Ce nu e disponibil cade pe aeroport. */
+export async function punctPornireRetur(setari: SetariRuta, serviciu: Serviciu | undefined, baza: Loc[], pozitie: () => Promise<Punct | undefined> = pozitiaCurenta): Promise<{ punct: Punct; aprox: boolean }> {
+  const mod = setari.pornireRetur ?? 'aeroport';
+  if (mod === 'locatie') {
+    const p = await pozitie();
+    if (p) return { punct: p, aprox: false };
+  }
+  if (mod === 'adresa' && setari.adresaPornireRetur?.trim()) {
+    const l = await localizeaza(setari.adresaPornireRetur.trim(), serviciu, baza);
+    return { punct: l.punct, aprox: l.aprox };
+  }
+  return { punct: AEROPORT_BUD, aprox: false };
 }
 
 const serviciul = (setari: SetariRuta): Serviciu | undefined => rute(setari);
@@ -294,9 +308,10 @@ export async function planificaRetur(rezervari: Rezervare[], setari: SetariRuta,
 
   const acasa = await localizeaza(setari.adresaPornire || 'Timisoara', serviciu, baza);
   const chei = [START, ...opriri.map((o) => o.cheie), ACASA];
-  const puncte = [AEROPORT_BUD, ...opriri.map((o) => o.punct!), acasa.punct];
+  const plecare = await punctPornireRetur(setari, serviciu, baza);
+  const puncte = [plecare.punct, ...opriri.map((o) => o.punct!), acasa.punct];
   const m = serviciu ? await serviciu.matrice(puncte).catch(() => undefined) : undefined;
-  const nesigur = [false, ...opriri.map((o) => !!o.aprox), acasa.aprox];
+  const nesigur = [plecare.aprox, ...opriri.map((o) => !!o.aprox), acasa.aprox];
   const durate: Record<string, number> = {};
   chei.forEach((a, i) =>
     chei.forEach((b, j) => {

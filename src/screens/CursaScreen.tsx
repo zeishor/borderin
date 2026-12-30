@@ -11,6 +11,7 @@ import { cardurilePreluare, ordineLasare, type CardPreluare } from '../preluare'
 import { planificaRetur } from '../planifica';
 import { incarcaLocalitati } from '../localitati';
 import { AlegePozitie } from './AlegePozitie';
+import { AlegePornire } from './AlegePornire';
 import { cheieAdresa, cheiePereche, oraDin, opririDinRezervari, ACASA, START } from '../ruta';
 import { Incasare } from '../incasare';
 import { parseMesaje } from '../parser';
@@ -464,6 +465,7 @@ export function CursaScreen({ id }: { id: string }) {
       <Sectiune sens="retur" cursaId={cursa.id} arePrimul={dus.length > 0} titlu={`Retur: ${cursa.destinatie || '?'} → Timișoara`} lista={retur} doarNecontactati={doarNecontactati} numere={numereRetur} />
       {opririRetur.length > 0 && (
         <>
+          <AlegePornire tip="retur" />
           <button class="primary" disabled={lucreazaRetur} onClick={() => void calculeazaRetur()}>
             {lucreazaRetur ? 'Calculez…' : planRetur ? 'Recalculează ordinea de retur' : '🗺 Calculează cea mai rapidă ordine de retur'}
           </button>

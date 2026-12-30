@@ -9,6 +9,7 @@ import { waDigits, waLink } from '../phone';
 import { ButonCircuit } from '../navcircuit';
 import { orarCursa } from '../orarcursa';
 import { planifica, reaplica } from '../planifica';
+import { AlegePornire } from './AlegePornire';
 import {
   AEROPORT, GRANITA, START, cheieAdresa, cheiePereche, destinatiiDinRezervari, durata, lantDupaGranita, opririDinRezervari, oraDin, ordiniAlternative, sosireAdresa,
 } from '../ruta';
@@ -168,6 +169,7 @@ export function PlanScreen({ id }: { id: string }) {
     <Screen title="Plan de preluare" backTo={`/cursa/${id}`}>
       {!setari.adresaPornire && setari.pornireDinLocatie === false && <p class="muted">Completează în Setări punctul de plecare; acum ruta pornește din centrul Timișoarei.</p>}
       {setari.pornireDinLocatie !== false && plan && plan.startGasit !== 'locația curentă' && <p class="muted">Locația curentă nu a fost disponibilă (permisiune sau GPS), așa că ruta pornește din {setari.adresaPornire || 'centrul Timișoarei'}.</p>}
+      <AlegePornire tip="tur" />
       <button class="primary" disabled={lucreaza} onClick={calculeaza}>
         {lucreaza ? 'Calculez…' : plan ? 'Recalculează ruta' : 'Calculează ruta'}
       </button>

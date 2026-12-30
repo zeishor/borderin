@@ -3,8 +3,8 @@ import { uitaCacheTomtom } from './cachetomtom';
 import { uitaKvota } from './kvota';
 import { rute } from './rutare';
 import { uitaPrognozele } from './meteo';
-import { planifica, rafineaza, reaplica } from './planifica';
-import { AEROPORT, GRANITA, START, cheiePereche } from './ruta';
+import { planifica, punctPornireRetur, rafineaza, reaplica } from './planifica';
+import { AEROPORT, AEROPORT_BUD, GRANITA, START, cheiePereche } from './ruta';
 import type { Cursa, PlanPreluare, Rezervare } from './types';
 
 const setari = { orsCheie: '', tomtomCheie: 'k', adresaPornire: '', punctGranita: 'Nadlac', diferentaFusOre: 1, oreInainteZbor: 2, minutePreluare: 5, minuteGranita: 20, meteoActiv: true, meteoPrudenta: 1 };
@@ -173,5 +173,23 @@ describe('planul cu adresă de destinație (hotel)', () => {
     expect(p.durate[cheiePereche(GRANITA, h)]).toBeGreaterThan(0);
     expect(p.durate[cheiePereche(h, AEROPORT)]).toBeGreaterThan(0);
     expect(p.durate[cheiePereche(AEROPORT, h)]).toBeGreaterThan(0);
+  });
+});
+
+describe('punct de pornire la retur', () => {
+  const aici = { lat: 46.77, lon: 23.59 };
+  const setari = { pornireRetur: undefined } as Parameters<typeof punctPornireRetur>[0];
+  it('implicit aeroportul din Budapesta', async () => {
+    const r = await punctPornireRetur(setari, undefined, [], async () => aici);
+    expect(r.punct).toEqual(AEROPORT_BUD);
+  });
+  it('poziția curentă dacă e aleasă; fără ea cade pe aeroport', async () => {
+    const s = { ...setari, pornireRetur: 'locatie' as const };
+    expect((await punctPornireRetur(s, undefined, [], async () => aici)).punct).toEqual(aici);
+    expect((await punctPornireRetur(s, undefined, [], async () => undefined)).punct).toEqual(AEROPORT_BUD);
+  });
+  it('adresă fixă fără text completat cade pe aeroport', async () => {
+    const s = { ...setari, pornireRetur: 'adresa' as const, adresaPornireRetur: '  ' };
+    expect((await punctPornireRetur(s, undefined, [], async () => aici)).punct).toEqual(AEROPORT_BUD);
   });
 });

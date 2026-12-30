@@ -244,7 +244,7 @@ export function DecontScreen({ preselect }: { preselect?: string }) {
             )}
           </div>
 
-          <DefalcareDecont analize={alese} rezervari={rezervari} />
+          <DefalcareDecont analize={alese} rezervari={rezervari} cursuri={cursuri} />
 
           {necesare.length > 0 && (
             <div class="grid">
